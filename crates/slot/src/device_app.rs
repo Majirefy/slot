@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use slot::app::BottomSource;
 use slot::frontend::Frontend;
 use slot::input::DeviceInput;
-use slot::pacing::{FramePacer, PresentPacer};
+use slot::pacing::{FlipWatch, FramePacer, PresentPacer};
 use slot::panel_turn::{panel_turn, PanelTurn};
 use slot::screen::Screen;
 use slot_gfx::hdmi::{self, CableWatch};
@@ -159,6 +159,7 @@ pub fn run() {
     }
     let mut pacer = FramePacer::new(Instant::now());
     let mut present = PresentPacer::new();
+    let mut flips = FlipWatch::new();
     let mut presented = false;
     let (mut frames, mut steps, mut stale) = (0u32, 0u32, 0u32);
     let mut said = Instant::now();
@@ -262,6 +263,17 @@ pub fn run() {
         if on_tv {
             presented = true;
             present.swapped(swap - woke, swap_took > Duration::from_millis(1));
+            if flips.swapped(swap_took > Duration::from_millis(18)) {
+                // Every swap blocking well past a flip for about a second is
+                // the alias lock: the learned plan drifted onto a slower
+                // alias of the refresh and the presents stammer. Drop the
+                // plan and re-anchor from the game's deadline until a swap
+                // times the display again.
+                eprintln!("slot: pace: flip watch fired, re-anchoring presents");
+                present = PresentPacer::new();
+                flips = FlipWatch::new();
+                presented = false;
+            }
         }
         if let Some(pass) = ds.as_ref() {
             let power = frontend.ds_frame().map(|_| frontend.screen_power());

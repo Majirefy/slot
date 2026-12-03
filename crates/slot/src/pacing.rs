@@ -92,6 +92,8 @@ impl FramePacer {
 
 const PRESENT_MARGIN: Duration = Duration::from_micros(1500);
 const PRESENT_WORK_WINDOW: usize = 32;
+/// No display flips faster than this, so a learned period under it is noise.
+const PRESENT_PERIOD_MIN: Duration = Duration::from_micros(16_000);
 
 /// Paces presents at the display's refresh on a screen whose swap cannot
 /// report its vsync — the H700's fbdev, where a swap only blocks when it
@@ -104,7 +106,6 @@ pub struct PresentPacer {
     work: Duration,
     works: [Duration; PRESENT_WORK_WINDOW],
     next: usize,
-    learns: bool,
     last_return: Option<Instant>,
 }
 
@@ -115,7 +116,6 @@ impl PresentPacer {
             work: Duration::from_millis(4),
             works: [Duration::from_millis(4); PRESENT_WORK_WINDOW],
             next: 0,
-            learns: true,
             last_return: None,
         }
     }
@@ -134,17 +134,27 @@ impl PresentPacer {
     /// `blocked` says the swap waited on the display. Returns whether the
     /// present missed its flip by more than half a period.
     pub fn swapped(&mut self, work: Duration, blocked: bool) -> bool {
-        let now = Instant::now();
+        self.swapped_at(Instant::now(), work, blocked)
+    }
+
+    /// The same, timed from a caller-supplied moment, so tests can be exact.
+    pub fn swapped_at(&mut self, now: Instant, work: Duration, blocked: bool) -> bool {
         let seen = self.last_return.map(|last| now - last);
         let mut missed = false;
         if let Some(seen) = seen {
             missed = seen > self.period.mul_f64(1.5);
-            if self.learns
-                && blocked
-                && seen > Duration::from_millis(12)
+            if blocked
+                && seen >= Duration::from_millis(12)
                 && seen < Duration::from_millis(22)
+                && seen < self.period
             {
+                // Learn only ever faster. Letting the period drift upward is
+                // what once walked it onto a ~21.7 ms alias of the refresh
+                // and locked the presents into a 46/s stammer; a slower
+                // guess only wakes late, and the next blocked swap pulls it
+                // back to the true flip.
                 self.period = self.period.mul_f64(0.95) + seen.mul_f64(0.05);
+                self.period = self.period.max(PRESENT_PERIOD_MIN);
             }
         }
         self.works[self.next] = work;
@@ -152,6 +162,39 @@ impl PresentPacer {
         self.work = self.works.iter().copied().max().unwrap_or(work);
         self.last_return = Some(now);
         missed
+    }
+}
+
+const FLIP_WATCH_LIMIT: u32 = 40;
+
+/// Watches for the alias lock. One swap blocking well past a flip is nothing
+/// — a heavy frame misses flips too — but every swap doing it for about a
+/// second straight means the plan has locked onto a slower alias of the
+/// refresh, and only dropping the plan and re-anchoring escapes it.
+pub struct FlipWatch {
+    long: u32,
+}
+
+impl FlipWatch {
+    pub fn new() -> Self {
+        Self { long: 0 }
+    }
+
+    /// `long` says this swap blocked well past a flip. Returns whether an
+    /// unbroken run long enough to be the alias lock has built up.
+    pub fn swapped(&mut self, long: bool) -> bool {
+        self.long = if long {
+            self.long.saturating_add(1)
+        } else {
+            self.long.saturating_sub(2)
+        };
+        self.long >= FLIP_WATCH_LIMIT
+    }
+}
+
+impl Default for FlipWatch {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -194,18 +237,67 @@ mod tests {
     #[test]
     fn blocked_swaps_learn_the_display_period() {
         let mut pacer = PresentPacer::new();
-        pacer.swapped(Duration::from_millis(4), false);
-        // Each swap blocked on a real ~17 ms flip; the blend picks it up.
+        let mut at = Instant::now();
+        pacer.swapped_at(at, Duration::from_millis(4), false);
+        // Each swap blocked on a real ~16.6 ms flip; the blend picks it up.
         for _ in 0..24 {
-            std::thread::sleep(Duration::from_millis(17));
-            pacer.swapped(Duration::from_millis(4), true);
+            at += Duration::from_micros(16_600);
+            pacer.swapped_at(at, Duration::from_millis(4), true);
         }
-        let now = Instant::now();
-        let at = pacer.plan(now).expect("pace from the last swap");
-        let delay = at - now;
-        // About 17 ms less the 4 ms work estimate and the margin.
+        assert!(
+            pacer.period < Duration::from_micros(16_760),
+            "{:?}",
+            pacer.period
+        );
+        let planned = pacer.plan(at).expect("pace from the last swap");
+        let delay = planned - at;
+        // About 16.6 ms less the 4 ms work estimate and the margin.
         assert!(delay > Duration::from_millis(10), "{delay:?}");
         assert!(delay < Duration::from_millis(13), "{delay:?}");
+    }
+
+    #[test]
+    fn learning_never_walks_the_period_onto_a_slower_alias() {
+        let mut pacer = PresentPacer::new();
+        let mut at = Instant::now();
+        pacer.swapped_at(at, Duration::from_millis(4), false);
+        // The alias lock's signature: blocked swaps a third past the flip,
+        // over and over. The period must not chase them.
+        for _ in 0..40 {
+            at += Duration::from_micros(21_700);
+            pacer.swapped_at(at, Duration::from_millis(4), true);
+        }
+        assert!(
+            pacer.period <= Duration::from_micros(16_760),
+            "{:?}",
+            pacer.period
+        );
+    }
+
+    #[test]
+    fn learning_stops_at_the_display_floor() {
+        let mut pacer = PresentPacer::new();
+        let mut at = Instant::now();
+        pacer.swapped_at(at, Duration::from_millis(4), false);
+        for _ in 0..200 {
+            at += Duration::from_millis(12);
+            pacer.swapped_at(at, Duration::from_millis(4), true);
+        }
+        assert!(pacer.period >= PRESENT_PERIOD_MIN, "{:?}", pacer.period);
+    }
+
+    #[test]
+    fn a_run_of_long_swaps_fires_the_flip_watch() {
+        let mut watch = FlipWatch::new();
+        for _ in 0..39 {
+            assert!(!watch.swapped(true));
+        }
+        assert!(
+            watch.swapped(true),
+            "forty straight long swaps are the alias lock"
+        );
+        watch.swapped(false);
+        assert!(!watch.swapped(true), "good swaps decay the count");
     }
 
     #[test]
