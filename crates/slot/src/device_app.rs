@@ -153,6 +153,7 @@ pub fn run() {
     // to keep the game in real time — the tick-rate stretch absorbs the 0.3%
     // between the display's 60 and the game's 59.73 — and locking buys back
     // the lower input latency of a frame committed the present it shows.
+    frontend.drive_emulator();
     let mut pacer = FramePacer::new(Instant::now());
     let mut present = PresentPacer::new();
     let mut presented = false;
