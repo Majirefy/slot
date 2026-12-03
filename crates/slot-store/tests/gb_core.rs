@@ -22,19 +22,19 @@ fn write_line(d: &std::path::Path, line: Option<&str>) {
 }
 
 #[test]
-fn a_new_card_defaults_game_boy_to_gambatte() {
-    assert_eq!(SlotState::default().gb_core, Core::Gambatte);
+fn a_new_card_defaults_game_boy_to_armgba() {
+    assert_eq!(SlotState::default().gb_core, Core::Armgba);
     let d = root();
-    assert_eq!(read_slot_state(d.path()).gb_core, Core::Gambatte);
+    assert_eq!(read_slot_state(d.path()).gb_core, Core::Armgba);
 }
 
 #[test]
-fn an_existing_state_without_the_line_reads_mgba() {
+fn an_existing_state_without_the_line_reads_armgba() {
     let d = root();
     write_line(d.path(), None);
     let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
     assert!(!text.contains("gb_core"));
-    assert_eq!(read_slot_state(d.path()).gb_core, Core::Mgba);
+    assert_eq!(read_slot_state(d.path()).gb_core, Core::Armgba);
 }
 
 #[test]
@@ -42,19 +42,19 @@ fn gb_core_round_trips() {
     let d = root();
     write_slot_state(d.path(), &SlotState::default()).unwrap();
     let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
-    assert!(text.lines().any(|l| l == "gb_core=gambatte"));
-    assert_eq!(read_slot_state(d.path()).gb_core, Core::Gambatte);
-    let mgba = SlotState {
-        gb_core: Core::Mgba,
+    assert!(text.lines().any(|l| l == "gb_core=armgba"));
+    assert_eq!(read_slot_state(d.path()).gb_core, Core::Armgba);
+    let gambatte = SlotState {
+        gb_core: Core::Gambatte,
         ..SlotState::default()
     };
-    write_slot_state(d.path(), &mgba).unwrap();
-    assert_eq!(read_slot_state(d.path()).gb_core, Core::Mgba);
+    write_slot_state(d.path(), &gambatte).unwrap();
+    assert_eq!(read_slot_state(d.path()).gb_core, Core::Gambatte);
 }
 
 #[test]
-fn gb_core_gpsp_reads_mgba() {
+fn gb_core_gpsp_reads_armgba() {
     let d = root();
     write_line(d.path(), Some("gb_core=gpsp"));
-    assert_eq!(read_slot_state(d.path()).gb_core, Core::Mgba);
+    assert_eq!(read_slot_state(d.path()).gb_core, Core::Armgba);
 }
