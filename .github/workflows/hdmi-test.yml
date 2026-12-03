@@ -1,0 +1,16 @@
+name: hdmi-test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test
+        run: cargo test -p slot --test layout -- --nocapture
