@@ -165,30 +165,46 @@ impl PresentPacer {
     }
 }
 
-const FLIP_WATCH_LIMIT: u32 = 40;
+const FLIP_WATCH_WINDOW: u32 = 40;
+const FLIP_WATCH_LONGS: u32 = 20;
+const FLIP_WATCH_WARMUP: u32 = 90;
+const FLIP_WATCH_MASK: u64 = (1 << FLIP_WATCH_WINDOW) - 1;
 
 /// Watches for the alias lock. One swap blocking well past a flip is nothing
-/// — a heavy frame misses flips too — but every swap doing it for about a
-/// second straight means the plan has locked onto a slower alias of the
-/// refresh, and only dropping the plan and re-anchoring escapes it.
+/// — a heavy frame misses flips too — but the swaps blocking long over a
+/// window of forty holding half of them means the plan has locked onto a
+/// slower alias of the refresh: the alternating lock holds barely every
+/// other swap long, so a run of consecutive long ones never builds. The
+/// watch first watches warmup swaps without counting, for a plan just
+/// re-anchored blocks on its way back to the flips and must not wake the
+/// watch against itself.
 pub struct FlipWatch {
-    long: u32,
+    window: u64,
+    longs: u32,
+    warmup: u32,
 }
 
 impl FlipWatch {
     pub fn new() -> Self {
-        Self { long: 0 }
+        Self {
+            window: 0,
+            longs: 0,
+            warmup: FLIP_WATCH_WARMUP,
+        }
     }
 
-    /// `long` says this swap blocked well past a flip. Returns whether an
-    /// unbroken run long enough to be the alias lock has built up.
+    /// `long` says this swap blocked well past a flip. Returns whether the
+    /// window holds enough long swaps to be the alias lock.
     pub fn swapped(&mut self, long: bool) -> bool {
-        self.long = if long {
-            self.long.saturating_add(1)
-        } else {
-            self.long.saturating_sub(2)
-        };
-        self.long >= FLIP_WATCH_LIMIT
+        if self.warmup > 0 {
+            self.warmup -= 1;
+            self.window = (self.window << 1) & FLIP_WATCH_MASK;
+            return false;
+        }
+        let leaving = (self.window >> (FLIP_WATCH_WINDOW - 1)) & 1;
+        self.window = ((self.window << 1) | long as u64) & FLIP_WATCH_MASK;
+        self.longs = self.longs + long as u32 - leaving as u32;
+        self.longs >= FLIP_WATCH_LONGS
     }
 }
 
@@ -287,17 +303,63 @@ mod tests {
     }
 
     #[test]
-    fn a_run_of_long_swaps_fires_the_flip_watch() {
+    fn a_window_half_of_long_swaps_fires_the_flip_watch() {
         let mut watch = FlipWatch::new();
-        for _ in 0..39 {
+        for _ in 0..FLIP_WATCH_WARMUP {
+            watch.swapped(true);
+            watch.swapped(false);
+        }
+        for _ in 0..FLIP_WATCH_WINDOW {
+            watch.swapped(true);
+            watch.swapped(false);
+        }
+        assert!(
+            watch.swapped(true),
+            "every other swap long is the alternating alias lock"
+        );
+    }
+
+    #[test]
+    fn all_long_swaps_fire_the_flip_watch_within_the_window() {
+        let mut watch = FlipWatch::new();
+        for _ in 0..FLIP_WATCH_WARMUP {
+            watch.swapped(true);
+        }
+        for _ in 0..FLIP_WATCH_LONGS - 1 {
             assert!(!watch.swapped(true));
         }
         assert!(
             watch.swapped(true),
-            "forty straight long swaps are the alias lock"
+            "the lock cannot hold longer than the window fills"
         );
-        watch.swapped(false);
-        assert!(!watch.swapped(true), "good swaps decay the count");
+    }
+
+    #[test]
+    fn isolated_long_swaps_never_wake_the_flip_watch() {
+        let mut watch = FlipWatch::new();
+        for _ in 0..400 {
+            watch.swapped(true);
+            for _ in 0..7 {
+                watch.swapped(false);
+            }
+        }
+        assert!(
+            watch.longs < FLIP_WATCH_LONGS / 2,
+            "a healthy window stays near empty: {} longs",
+            watch.longs
+        );
+    }
+
+    #[test]
+    fn the_warmup_keeps_a_reanchor_from_waking_the_watch() {
+        let mut watch = FlipWatch::new();
+        for _ in 0..FLIP_WATCH_WARMUP {
+            assert!(!watch.swapped(true), "warmup swaps never count");
+        }
+        for _ in 0..FLIP_WATCH_LONGS - 1 {
+            assert!(!watch.swapped(true));
+        }
+        assert!(watch.swapped(true), "counting begins once the warmup ends");
     }
 
     #[test]
