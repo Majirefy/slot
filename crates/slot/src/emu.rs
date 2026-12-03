@@ -690,13 +690,12 @@ impl Worker {
             .native_ns
             .store(native.as_nanos() as u64, Ordering::Relaxed);
         let mut resampler = Resampler::new(av.sample_rate, device_hz);
-        if crate::session::trace() {
-            eprintln!(
-                "slot: emu: nominal {:.6} fps, {:.0} Hz sound",
-                1.0 / native.as_secs_f64(),
-                av.sample_rate
-            );
-        }
+        eprintln!(
+            "slot: emu: nominal {:.6} fps, {:.0} Hz sound, resampled to {:.0} Hz",
+            1.0 / native.as_secs_f64(),
+            av.sample_rate,
+            device_hz
+        );
         ring.clear_faults();
         self.shared
             .state

@@ -831,7 +831,14 @@ impl Drop for Opening {
 
 pub(crate) fn trace() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("SLOT_TRACE").is_some())
+    *ON.get_or_init(|| {
+        std::env::var_os("SLOT_TRACE").is_some()
+            || std::path::Path::new(
+                &std::env::var_os("SLOT_ROOT").unwrap_or_else(|| "/mnt/sdcard".into()),
+            )
+            .join("System/trace-latency.on")
+            .is_file()
+    })
 }
 
 fn launch(step: &str) {
