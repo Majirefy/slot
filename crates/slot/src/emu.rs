@@ -43,57 +43,42 @@ const PACE_WINDOW: u64 = 60;
 /// measures 1.0, which changes nothing there.
 struct TickPace {
     began: Instant,
-    last: Instant,
-    gaps: Duration,
-    counted: u64,
+    first_tick: u64,
     scale: f64,
     clean: bool,
 }
-
-/// Two ticks served in one wake land a burst: the pair shares an instant,
-/// and counting their zero spacing in the window would read the clock fast
-/// and squeeze the sound. A gap this small is a burst, never a real pace.
-const BURST_GAP: Duration = Duration::from_millis(5);
 
 impl TickPace {
     fn new() -> Self {
         TickPace {
             began: Instant::now(),
-            last: Instant::now(),
-            gaps: Duration::ZERO,
-            counted: 0,
+            first_tick: 0,
             scale: 1.0,
             clean: false,
         }
     }
 
     /// A tick arrived: measure the window once it is full, then start a new
-    /// one. The first tick after a restart only opens the window. Burst
-    /// ticks add no gap and no count — the window is measured over the
-    /// wakes that carried one tick each.
-    fn tick(&mut self, now: Instant, _tick: u64, native: Duration) {
+    /// one. The first tick after a restart only opens the window. A tick
+    /// owed twice is served in the same wake — the tick number jumps while
+    /// the elapsed time does not — and the window reads exactly that: the
+    /// clock ran fast through the window, and the sound squeezes by the
+    /// same amount.
+    fn tick(&mut self, now: Instant, tick: u64, native: Duration) {
         if !self.clean {
             self.began = now;
-            self.last = now;
-            self.gaps = Duration::ZERO;
-            self.counted = 0;
+            self.first_tick = tick;
             self.clean = true;
             return;
         }
-        let gap = now.saturating_duration_since(self.last);
-        self.last = now;
-        if gap >= BURST_GAP {
-            self.gaps += gap;
-            self.counted += 1;
-        }
-        if self.counted < PACE_WINDOW {
+        let ticks = tick.saturating_sub(self.first_tick);
+        if ticks < PACE_WINDOW {
             return;
         }
-        let per_tick = self.gaps.as_secs_f64() / self.counted as f64;
+        let per_tick = (now - self.began).as_secs_f64() / ticks as f64;
         self.scale = (per_tick / native.as_secs_f64()).clamp(0.5, 2.0);
         self.began = now;
-        self.gaps = Duration::ZERO;
-        self.counted = 0;
+        self.first_tick = tick;
     }
 
     /// The worker went autonomous: its own frames pace themselves at the
@@ -104,6 +89,17 @@ impl TickPace {
 }
 
 const TRACE_EVERY: u64 = 300;
+
+/// How far the tick-rate stretch may bend the sound. A wider bend than the
+/// DRC can carry is the game clock catching up through a burst — real time
+/// the ring can absorb — and bending with it squeezed the pitch audibly for
+/// a second at a time. Kept at the DRC's own authority, so the servo always
+/// has the last word and the pitch holds within a few cents.
+const STRETCH_LIMIT: f64 = 0.005;
+
+fn stretched(scale: f64) -> f64 {
+    scale.clamp(1.0 - STRETCH_LIMIT, 1.0 + STRETCH_LIMIT)
+}
 
 const MAX_LINK_PACKETS_PER_PRESENT: u32 = 256;
 
@@ -1048,7 +1044,7 @@ impl Worker {
                     PRESENT.as_secs_f64() * f64::from(span)
                         / (native.as_secs_f64() * f64::from(ran))
                 } else if lock {
-                    pace.scale
+                    stretched(pace.scale)
                 } else {
                     1.0
                 };
@@ -1564,7 +1560,7 @@ mod tests {
     }
 
     #[test]
-    fn burst_ticks_do_not_read_the_clock_fast() {
+    fn a_burst_window_measures_the_true_catch_up_rate() {
         let native = Duration::from_nanos(16_740_000);
         let mut pace = TickPace::new();
         let at = Instant::now();
@@ -1573,12 +1569,23 @@ mod tests {
             tick += 1;
             pace.tick(at + native * i as u32, tick, native);
             if i == 30 {
-                // A tick owed twice lands on the same instant as its mate.
+                // A tick owed twice is served in the same wake: the number
+                // jumps, the elapsed time does not.
                 tick += 1;
                 pace.tick(at + native * i as u32, tick, native);
             }
         }
-        assert!((pace.scale - 1.0).abs() < 0.01, "scale {}", pace.scale);
+        // 60 ticks spanned over 59 intervals — the clock ran 1.6% fast and
+        // the sound squeezes by the same amount.
+        assert!(
+            (0.97..0.99).contains(&pace.scale),
+            "scale {}",
+            pace.scale
+        );
+        // But the stretch may only bend as far as the DRC carries it.
+        assert!((stretched(pace.scale) - 0.995).abs() < 1e-9);
+        assert!((stretched(1.5) - 1.005).abs() < 1e-9);
+        assert!((stretched(1.0) - 1.0).abs() < 1e-9);
     }
 
     #[test]
