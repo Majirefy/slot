@@ -7,10 +7,10 @@ pub const SELECTED_CORE_FILE: &str = "Config/selected_core.txt";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Core {
-    #[default]
     Mgba,
     Gpsp,
     Gambatte,
+    #[default]
     Armgba,
     #[cfg(feature = "nds")]
     Dsperate,
@@ -105,10 +105,9 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
         .and_then(Core::parse)
         .filter(|core| core.runs(platform))
         .unwrap_or_else(|| match platform {
-            Platform::Gba => Core::Armgba,
-            Platform::Gbav => Core::Mgba,
+            Platform::Gba | Platform::Gbav => Core::Armgba,
             Platform::Gb | Platform::Gbc if gb_core.runs(platform) => gb_core,
-            Platform::Gb | Platform::Gbc => Core::Mgba,
+            Platform::Gb | Platform::Gbc => Core::Armgba,
             #[cfg(feature = "nds")]
             Platform::Nds => Core::Dsperate,
         })
