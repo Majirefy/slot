@@ -148,12 +148,15 @@ pub fn run() {
     let show_fps = root.join(SHOW_FPS).is_file();
     let mut ds_overlay = DsOverlayTextures::default();
     let mut fps = Fps::default();
-    // The worker is present-locked everywhere again. The present pacer now
-    // holds the TV at 60 presents a second, so its ticks arrive fast enough
-    // to keep the game in real time — the tick-rate stretch absorbs the 0.3%
-    // between the display's 60 and the game's 59.73 — and locking buys back
-    // the lower input latency of a frame committed the present it shows.
-    frontend.drive_emulator();
+    // On a TV the worker keeps the unlock it has had since the presents
+    // went on the flip clock: tried present-locked on the device, its ticks
+    // fell off the game's native clock and the sound ring starved — the
+    // music broke up. Unlocked, it paces itself at the game's native rate
+    // and the sound fills it, while the presents hold 60 all the same. The
+    // panel holds its deadline and keeps the present-locked path.
+    if !on_tv {
+        frontend.drive_emulator();
+    }
     let mut pacer = FramePacer::new(Instant::now());
     let mut present = PresentPacer::new();
     let mut presented = false;

@@ -43,38 +43,57 @@ const PACE_WINDOW: u64 = 60;
 /// measures 1.0, which changes nothing there.
 struct TickPace {
     began: Instant,
-    first_tick: u64,
+    last: Instant,
+    gaps: Duration,
+    counted: u64,
     scale: f64,
     clean: bool,
 }
+
+/// Two ticks served in one wake land a burst: the pair shares an instant,
+/// and counting their zero spacing in the window would read the clock fast
+/// and squeeze the sound. A gap this small is a burst, never a real pace.
+const BURST_GAP: Duration = Duration::from_millis(5);
 
 impl TickPace {
     fn new() -> Self {
         TickPace {
             began: Instant::now(),
-            first_tick: 0,
+            last: Instant::now(),
+            gaps: Duration::ZERO,
+            counted: 0,
             scale: 1.0,
             clean: false,
         }
     }
 
     /// A tick arrived: measure the window once it is full, then start a new
-    /// one. The first tick after a restart only opens the window.
-    fn tick(&mut self, now: Instant, tick: u64, native: Duration) {
+    /// one. The first tick after a restart only opens the window. Burst
+    /// ticks add no gap and no count — the window is measured over the
+    /// wakes that carried one tick each.
+    fn tick(&mut self, now: Instant, _tick: u64, native: Duration) {
         if !self.clean {
             self.began = now;
-            self.first_tick = tick;
+            self.last = now;
+            self.gaps = Duration::ZERO;
+            self.counted = 0;
             self.clean = true;
             return;
         }
-        let ticks = tick.saturating_sub(self.first_tick);
-        if ticks < PACE_WINDOW {
+        let gap = now.saturating_duration_since(self.last);
+        self.last = now;
+        if gap >= BURST_GAP {
+            self.gaps += gap;
+            self.counted += 1;
+        }
+        if self.counted < PACE_WINDOW {
             return;
         }
-        let per_tick = (now - self.began).as_secs_f64() / ticks as f64;
+        let per_tick = self.gaps.as_secs_f64() / self.counted as f64;
         self.scale = (per_tick / native.as_secs_f64()).clamp(0.5, 2.0);
         self.began = now;
-        self.first_tick = tick;
+        self.gaps = Duration::ZERO;
+        self.counted = 0;
     }
 
     /// The worker went autonomous: its own frames pace themselves at the
@@ -1542,6 +1561,24 @@ mod tests {
             pace.tick(at + native / 2 * tick as u32, tick, native);
         }
         assert!((pace.scale - 0.5).abs() < 0.01, "scale {}", pace.scale);
+    }
+
+    #[test]
+    fn burst_ticks_do_not_read_the_clock_fast() {
+        let native = Duration::from_nanos(16_740_000);
+        let mut pace = TickPace::new();
+        let at = Instant::now();
+        let mut tick = 0u64;
+        for i in 1..=(PACE_WINDOW + 1) {
+            tick += 1;
+            pace.tick(at + native * i as u32, tick, native);
+            if i == 30 {
+                // A tick owed twice lands on the same instant as its mate.
+                tick += 1;
+                pace.tick(at + native * i as u32, tick, native);
+            }
+        }
+        assert!((pace.scale - 1.0).abs() < 0.01, "scale {}", pace.scale);
     }
 
     #[test]
