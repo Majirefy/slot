@@ -103,7 +103,7 @@ fn core_names_round_trip() {
         "case is not the user's problem"
     );
     assert_eq!(Core::parse("nonsense"), None);
-    assert_eq!(Core::default(), Core::Mgba);
+    assert_eq!(Core::default(), Core::Armgba);
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn an_unlisted_gb_stem_takes_the_card_default() {
 }
 
 #[test]
-fn an_unlisted_gba_stem_runs_armgba_and_a_gba_video_stays_mgba() {
+fn an_unlisted_gba_stem_and_gba_video_both_run_armgba() {
     let d = tempdir().unwrap();
     assert_eq!(
         core_for_platform(d.path(), "Emerald", Platform::Gba, Core::Gambatte),
@@ -184,7 +184,7 @@ fn an_unlisted_gba_stem_runs_armgba_and_a_gba_video_stays_mgba() {
     );
     assert_eq!(
         core_for_platform(d.path(), "Emerald", Platform::Gbav, Core::Gambatte),
-        Core::Mgba
+        Core::Armgba
     );
 }
 
