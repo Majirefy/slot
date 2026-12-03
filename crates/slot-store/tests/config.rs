@@ -156,3 +156,53 @@ fn the_old_home_wifi_files_are_removed() {
     }
     assert!(d.path().join("Config/wifi.conf").exists());
 }
+
+#[test]
+fn an_old_default_gb_core_is_migrated_to_armgba_once() {
+    let d = tempfile::tempdir().unwrap();
+    let state = d.path().join("Config/slot.state");
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(&state, "volume=40\ngb_core=gambatte\nbrightness=3\n").unwrap();
+
+    move_config(d.path()).unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&state).unwrap(),
+        "volume=40\ngb_core=armgba\nbrightness=3\n"
+    );
+    assert_eq!(read_slot_state(d.path()).gb_core, slot_store::Core::Armgba);
+    assert!(d.path().join("Config/gb_core_migrated").exists());
+
+    // A core the player picks after the migration is respected.
+    std::fs::write(&state, "gb_core=gambatte\n").unwrap();
+    move_config(d.path()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&state).unwrap(),
+        "gb_core=gambatte\n"
+    );
+}
+
+#[test]
+fn an_old_mgba_default_is_migrated_without_rewriting_other_lines() {
+    let d = tempfile::tempdir().unwrap();
+    let state = d.path().join("Config/slot.state");
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(&state, "volume=40\r\ngb_core=mgba\r\nnickname=test\r\n").unwrap();
+
+    move_config(d.path()).unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&state).unwrap(),
+        "volume=40\r\ngb_core=armgba\r\nnickname=test\r\n"
+    );
+}
+
+#[test]
+fn a_fresh_card_gets_the_migration_marker() {
+    let d = tempfile::tempdir().unwrap();
+
+    move_config(d.path()).unwrap();
+
+    assert!(d.path().join("Config/gb_core_migrated").exists());
+    assert!(!d.path().join("Config/slot.state").exists());
+}

@@ -20,11 +20,37 @@ const CHANNELS: c_uint = 2;
 
 const LATENCY_US: c_uint = 40_000;
 
+/// HDMI's sound card gets a roomier buffer. Its clock follows the TV's video
+/// timing instead of a crystal, and at 1080p60 the heavier picture makes the
+/// sound thread wait on the renderer more often, so the codec's 40 ms buffer
+/// runs dry between writes and the sound breaks up. The panel's own devices
+/// sit behind BaseOS's deep ALSA config and never saw this; the extra latency
+/// is also lost behind a TV's own audio delay.
+const HDMI_LATENCY_US: c_uint = 120_000;
+
 const PERIOD_FRAMES: usize = 512;
 
 const RELEASE_AFTER: Duration = Duration::from_secs(3);
 
 const DEVICES: [&str; 4] = ["plug:default", "default", "plughw:0,0", "hw:0,0"];
+
+/// The H700's HDMI sound card, tried first while the picture is on a TV.
+const HDMI_DEVICES: [&str; 2] = ["plughw:CARD=ahubhdmi,DEV=0", "plughw:ahubhdmi"];
+
+/// Set by Slot at start-up, before any sound opens, when the picture is on
+/// HDMI.
+pub const HDMI_ENV: &str = "SLOT_AUDIO_HDMI";
+
+/// Try HDMI's sound card first while the picture is on a TV, then the usual
+/// devices. A USB card, when present, still takes priority in `devices`.
+fn fallback_devices() -> Vec<&'static str> {
+    let hdmi = std::env::var_os(HDMI_ENV).is_some();
+    hdmi.then_some(HDMI_DEVICES)
+        .into_iter()
+        .flatten()
+        .chain(DEVICES)
+        .collect()
+}
 
 const USB_CHECK_EVERY: Duration = Duration::from_secs(1);
 
@@ -85,7 +111,7 @@ impl Alsa {
 
     fn open_pcm(&self, rate: u32, usb: Option<u32>) -> Result<*mut c_void, AudioError> {
         let mut last = AudioError::NoDevice;
-        for name in devices(usb, &DEVICES) {
+        for name in devices(usb, &fallback_devices()) {
             let Ok(cname) = CString::new(name.as_str()) else {
                 continue;
             };
@@ -100,6 +126,11 @@ impl Alsa {
                 }
                 continue;
             }
+            let latency = if HDMI_DEVICES.contains(&name.as_str()) {
+                HDMI_LATENCY_US
+            } else {
+                LATENCY_US
+            };
             let err = unsafe {
                 (self.set_params)(
                     pcm,
@@ -108,7 +139,7 @@ impl Alsa {
                     CHANNELS,
                     rate,
                     1,
-                    LATENCY_US,
+                    latency,
                 )
             };
             if err < 0 {

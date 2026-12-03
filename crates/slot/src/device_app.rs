@@ -4,9 +4,10 @@ use std::time::{Duration, Instant};
 use slot::app::BottomSource;
 use slot::frontend::Frontend;
 use slot::input::DeviceInput;
-use slot::pacing::FramePacer;
+use slot::pacing::{FlipWatch, FramePacer, PresentPacer};
 use slot::panel_turn::{panel_turn, PanelTurn};
 use slot::screen::Screen;
+use slot_gfx::hdmi::{self, CableWatch};
 use slot_gfx::{Compositor, DsPass, DsScreen, FbdevSurface, KmsSurface, Surface};
 use slot_power::{trace_first_frame, DevicePlatform};
 
@@ -20,6 +21,17 @@ pub fn run() {
     let mut cpu = slot_power::CpuGovernors::new();
     cpu.set(slot_power::CpuGovernor::Schedutil);
     slot::boot_time::mark("start");
+    // Put the picture on a TV if an HDMI cable is in, or back on the panel if
+    // it was on one and the cable is out. This has to happen before graphics
+    // start, and before any other thread, so sound can be told where to go.
+    let hdmi_paths = hdmi::Paths::default();
+    let target = slot::baseos::var("BASEOS_TARGET");
+    let synced = hdmi::sync(&hdmi_paths, hdmi::panel_for(target.as_deref()));
+    let on_tv = synced.on_tv;
+    if on_tv {
+        std::env::set_var("SLOT_AUDIO_HDMI", "1");
+    }
+    slot::boot_time::mark("hdmi");
     let _ = std::thread::Builder::new()
         .name("slot-fonts".into())
         .spawn(slot_ui::warm_fonts);
@@ -32,7 +44,19 @@ pub fn run() {
     let opened: Result<Box<dyn Surface>, _> = match slot::baseos::var("BASEOS_PLATFORM").as_deref()
     {
         Some("rk3568") => KmsSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
-        _ => FbdevSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
+        _ if on_tv => {
+            // Slot may have been started by BaseOS while already on HDMI, in
+            // which case sync made no switch and left no size. Always open at
+            // the HDMI framebuffer, never with the panel's gamma calibration.
+            let size = synced.fb.unwrap_or(hdmi::HDMI_FB);
+            FbdevSurface::hdmi(size).map(|s| Box::new(s) as Box<dyn Surface>)
+        }
+        _ => match synced.fb {
+            // A size left by the driver coming back from HDMI still gets the
+            // panel's calibration applied.
+            Some(size) => FbdevSurface::sized(size).map(|s| Box::new(s) as Box<dyn Surface>),
+            None => FbdevSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
+        },
     };
     let mut surface = match opened {
         Ok(s) => s,
@@ -52,11 +76,15 @@ pub fn run() {
     slot::boot_time::mark("compositor");
     let panel = surface.window_size();
     let env = |key| std::env::var(key).ok();
-    let turn = panel_turn(
-        panel,
-        slot::baseos::var("BASEOS_PANEL_ROTATION_CCW").as_deref(),
-        env("SLOT_ROTATE").as_deref(),
-    );
+    // A TV is never turned, whatever the panel needs.
+    let turn = match on_tv {
+        true => PanelTurn::None,
+        false => panel_turn(
+            panel,
+            slot::baseos::var("BASEOS_PANEL_ROTATION_CCW").as_deref(),
+            env("SLOT_ROTATE").as_deref(),
+        ),
+    };
     let turned = turn != PanelTurn::None;
     let window = if turned { (panel.1, panel.0) } else { panel };
     eprintln!(
@@ -85,8 +113,9 @@ pub fn run() {
     };
     slot::boot_time::mark("audio");
     let mut frontend = Frontend::boot_with(Box::new(platform), sink);
+    frontend.set_external_display(on_tv);
     slot::boot_time::mark("frontend");
-    let target = slot::baseos::var("BASEOS_TARGET").unwrap_or_default();
+    let target = target.unwrap_or_default();
     let keymap = slot::input::evdev::Keymap::of_system();
     frontend.set_left_stick(keymap.has_stick(&target));
     frontend.upload_boot_faces(&mut compositor);
@@ -119,21 +148,51 @@ pub fn run() {
     let show_fps = root.join(SHOW_FPS).is_file();
     let mut ds_overlay = DsOverlayTextures::default();
     let mut fps = Fps::default();
-    frontend.drive_emulator();
+    // On a TV the worker keeps the unlock it has had since the presents
+    // went on the flip clock: tried present-locked on the device, its ticks
+    // fell off the game's native clock and the sound ring starved — the
+    // music broke up. Unlocked, it paces itself at the game's native rate
+    // and the sound fills it, while the presents hold 60 all the same. The
+    // panel holds its deadline and keeps the present-locked path.
+    if !on_tv {
+        frontend.drive_emulator();
+    }
     let mut pacer = FramePacer::new(Instant::now());
+    let mut present = PresentPacer::new();
+    let mut flips = FlipWatch::new();
+    let mut presented = false;
     let (mut frames, mut steps, mut stale) = (0u32, 0u32, 0u32);
     let mut said = Instant::now();
     let mut rest = None;
     let mut bottom_blank = false;
+    let mut cable = CableWatch::new(hdmi_paths, on_tv);
     loop {
-        let deadline = pacer.deadline(frontend.frame_clock(), Instant::now());
+        let began = Instant::now();
+        // The EGL driver cannot change size once started, so a cable plugged
+        // in or pulled out means saving, exiting, and being started again by
+        // BaseOS, which then puts the picture where the cable says.
+        if cable.changed(began) {
+            eprintln!("slot: hdmi: the cable changed, saving and starting again");
+            frontend.relaunch();
+            return;
+        }
+        let deadline = pacer.deadline(frontend.frame_clock(), began);
         if let Some(most) = rest {
             input.rest(most);
             // Rested, the frame is due now, and none is owed for the while it rested.
             pacer = FramePacer::new(Instant::now());
+            presented = false;
+        } else if let Some(at) = present.plan(began).filter(|_| on_tv && presented) {
+            // On the TV the last swap tells when the next flip comes; wake so
+            // this frame's work and swap land just on it. The fbdev swap only
+            // blocks when it misses the flip, so sleeping for the game's
+            // deadline alone lets the swap straddle two — the alternating
+            // 13/28 ms presents that cost a third of the presents.
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
         } else if let Some(left) = deadline.checked_duration_since(Instant::now()) {
             std::thread::sleep(left);
         }
+        let woke = Instant::now();
         input.steer_with_stick(frontend.app().left_stick_dpad());
         frontend.advance(&mut input);
         cpu.set(frontend.cpu_governor());
@@ -178,6 +237,7 @@ pub fn run() {
         let next = frontend.app().next_frame();
         rest = next.rest;
         if next.still {
+            presented = false;
             continue;
         }
         frontend.render(&mut compositor, window);
@@ -198,6 +258,23 @@ pub fn run() {
             return;
         }
         let swap_took = swap.elapsed();
+        // Feed the display's own answer back: how long the frame took to get
+        // here, and whether the swap blocked on a flip it can be timed by.
+        if on_tv {
+            presented = true;
+            present.swapped(swap - woke, swap_took > Duration::from_millis(1));
+            if flips.swapped(swap_took > Duration::from_millis(18)) {
+                // Every swap blocking well past a flip for about a second is
+                // the alias lock: the learned plan drifted onto a slower
+                // alias of the refresh and the presents stammer. Drop the
+                // plan and re-anchor from the game's deadline until a swap
+                // times the display again.
+                eprintln!("slot: pace: flip watch fired, re-anchoring presents");
+                present = PresentPacer::new();
+                flips = FlipWatch::new();
+                presented = false;
+            }
+        }
         if let Some(pass) = ds.as_ref() {
             let power = frontend.ds_frame().map(|_| frontend.screen_power());
             let source = frontend.bottom_source();

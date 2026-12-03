@@ -31,7 +31,75 @@ const SNAPSHOT_EVERY: u32 = 2;
 
 const STALL: Duration = Duration::from_millis(25);
 
+/// Ticks the locked worker measures over before it updates the pace scale.
+const PACE_WINDOW: u64 = 60;
+
+/// How the locked worker's ticks arrive against the game's native rate,
+/// measured over a window of ticks. On a TV the loop can miss its present
+/// deadline, and ticks then come slower than the game runs: the frame a tick
+/// drives is worth more wall time than the native period says, and the audio
+/// it carries has to stretch by the same amount or the sound falls under
+/// real time and breaks up. The panel always ticks at the native rate and
+/// measures 1.0, which changes nothing there.
+struct TickPace {
+    began: Instant,
+    first_tick: u64,
+    scale: f64,
+    clean: bool,
+}
+
+impl TickPace {
+    fn new() -> Self {
+        TickPace {
+            began: Instant::now(),
+            first_tick: 0,
+            scale: 1.0,
+            clean: false,
+        }
+    }
+
+    /// A tick arrived: measure the window once it is full, then start a new
+    /// one. The first tick after a restart only opens the window. A tick
+    /// owed twice is served in the same wake — the tick number jumps while
+    /// the elapsed time does not — and the window reads exactly that: the
+    /// clock ran fast through the window, and the sound squeezes by the
+    /// same amount.
+    fn tick(&mut self, now: Instant, tick: u64, native: Duration) {
+        if !self.clean {
+            self.began = now;
+            self.first_tick = tick;
+            self.clean = true;
+            return;
+        }
+        let ticks = tick.saturating_sub(self.first_tick);
+        if ticks < PACE_WINDOW {
+            return;
+        }
+        let per_tick = (now - self.began).as_secs_f64() / ticks as f64;
+        self.scale = (per_tick / native.as_secs_f64()).clamp(0.5, 2.0);
+        self.began = now;
+        self.first_tick = tick;
+    }
+
+    /// The worker went autonomous: its own frames pace themselves at the
+    /// native rate, so the window says nothing until ticks come back.
+    fn stalled(&mut self) {
+        self.clean = false;
+    }
+}
+
 const TRACE_EVERY: u64 = 300;
+
+/// How far the tick-rate stretch may bend the sound. A wider bend than the
+/// DRC can carry is the game clock catching up through a burst — real time
+/// the ring can absorb — and bending with it squeezed the pitch audibly for
+/// a second at a time. Kept at the DRC's own authority, so the servo always
+/// has the last word and the pitch holds within a few cents.
+const STRETCH_LIMIT: f64 = 0.005;
+
+fn stretched(scale: f64) -> f64 {
+    scale.clamp(1.0 - STRETCH_LIMIT, 1.0 + STRETCH_LIMIT)
+}
 
 const MAX_LINK_PACKETS_PER_PRESENT: u32 = 256;
 
@@ -637,13 +705,12 @@ impl Worker {
             .native_ns
             .store(native.as_nanos() as u64, Ordering::Relaxed);
         let mut resampler = Resampler::new(av.sample_rate, device_hz);
-        if crate::session::trace() {
-            eprintln!(
-                "slot: emu: nominal {:.6} fps, {:.0} Hz sound",
-                1.0 / native.as_secs_f64(),
-                av.sample_rate
-            );
-        }
+        eprintln!(
+            "slot: emu: nominal {:.6} fps, {:.0} Hz sound, resampled to {:.0} Hz",
+            1.0 / native.as_secs_f64(),
+            av.sample_rate,
+            device_hz
+        );
         ring.clear_faults();
         self.shared
             .state
@@ -663,6 +730,7 @@ impl Worker {
         let mut paced = 0u64;
         let mut stalled = false;
         let mut fallback = false;
+        let mut pace = TickPace::new();
         let mut last_mode = (Speed::Paused, false);
         let mut trace_began = Instant::now();
         let (mut committed, mut presents) = (0u64, 0u64);
@@ -765,6 +833,7 @@ impl Worker {
                 deadline = Instant::now();
                 stalled = false;
                 fallback = false;
+                pace = TickPace::new();
                 trace_began = deadline;
                 (committed, presents) = (0, 0);
                 core_cost = Duration::ZERO;
@@ -776,6 +845,7 @@ impl Worker {
                 due = 0;
                 stalled = false;
                 fallback = false;
+                pace = TickPace::new();
                 self.shared.clocked.notify_all();
             }
             let input = ButtonMask(self.shared.input.load(Ordering::Relaxed));
@@ -970,12 +1040,14 @@ impl Worker {
                 if speed == Speed::Normal || ff_sound {
                     let target = drc_target(ring.capacity_frames());
                     let queued = ring.queued_frames();
-                    let duration_ratio = if speed == Speed::Fast {
-                        PRESENT.as_secs_f64() * f64::from(span)
-                            / (native.as_secs_f64() * f64::from(ran))
-                    } else {
-                        1.0
-                    };
+                let duration_ratio = if speed == Speed::Fast {
+                    PRESENT.as_secs_f64() * f64::from(span)
+                        / (native.as_secs_f64() * f64::from(ran))
+                } else if lock {
+                    stretched(pace.scale)
+                } else {
+                    1.0
+                };
                     resampler.set_ratio(drc_ratio(queued, target) * duration_ratio);
                     resampler.process(&audio, &mut out);
                     crate::audio::volume::apply(
@@ -1015,6 +1087,7 @@ impl Worker {
                         Wait::Tick(tick) => {
                             due = (tick - served).min(3) as u32;
                             served = tick;
+                            pace.tick(Instant::now(), tick, native);
                             // A recovery tick can consume the fallback image just completed,
                             // rather than advancing the same wall-clock interval twice.
                             if stalled && Instant::now() < deadline + native {
@@ -1050,6 +1123,7 @@ impl Worker {
                             deadline = until;
                             stalled = true;
                             fallback = true;
+                            pace.stalled();
                             due = 1;
                         }
                     }
@@ -1436,6 +1510,82 @@ mod tests {
 
     fn frames_in(cost: &FrameCost, budget: Duration, ceiling: u32) -> u32 {
         cost.frames(budget, ceiling)
+    }
+
+    #[test]
+    fn ticks_at_the_native_rate_measure_a_scale_of_one() {
+        let native = Duration::from_nanos(16_740_000);
+        let mut pace = TickPace::new();
+        let at = Instant::now();
+        for tick in 1..=(PACE_WINDOW + 1) {
+            pace.tick(at + native * tick as u32, tick, native);
+        }
+        assert!((pace.scale - 1.0).abs() < 0.01, "scale {}", pace.scale);
+    }
+
+    #[test]
+    fn ticks_at_half_the_native_rate_stretch_the_audio_to_real_time() {
+        let native = Duration::from_nanos(16_740_000);
+        let mut pace = TickPace::new();
+        let at = Instant::now();
+        for tick in 1..=(PACE_WINDOW + 1) {
+            pace.tick(at + native * 2 * tick as u32, tick, native);
+        }
+        assert!((pace.scale - 2.0).abs() < 0.01, "scale {}", pace.scale);
+    }
+
+    #[test]
+    fn a_stall_restarts_the_window_keeping_the_last_scale() {
+        let native = Duration::from_nanos(16_740_000);
+        let mut pace = TickPace::new();
+        let at = Instant::now();
+        for tick in 1..=(PACE_WINDOW + 1) {
+            pace.tick(at + native * 2 * tick as u32, tick, native);
+        }
+        pace.stalled();
+        pace.tick(at + native * 2 * (PACE_WINDOW + 2) as u32, PACE_WINDOW + 2, native);
+        pace.tick(at + native * 2 * (PACE_WINDOW + 3) as u32, PACE_WINDOW + 3, native);
+        assert!((pace.scale - 2.0).abs() < 0.01, "scale {}", pace.scale);
+    }
+
+    #[test]
+    fn ticks_faster_than_native_compress_instead_of_overshooting() {
+        let native = Duration::from_nanos(16_740_000);
+        let mut pace = TickPace::new();
+        let at = Instant::now();
+        for tick in 1..=(PACE_WINDOW + 1) {
+            pace.tick(at + native / 2 * tick as u32, tick, native);
+        }
+        assert!((pace.scale - 0.5).abs() < 0.01, "scale {}", pace.scale);
+    }
+
+    #[test]
+    fn a_burst_window_measures_the_true_catch_up_rate() {
+        let native = Duration::from_nanos(16_740_000);
+        let mut pace = TickPace::new();
+        let at = Instant::now();
+        let mut tick = 0u64;
+        for i in 1..=(PACE_WINDOW + 1) {
+            tick += 1;
+            pace.tick(at + native * i as u32, tick, native);
+            if i == 30 {
+                // A tick owed twice is served in the same wake: the number
+                // jumps, the elapsed time does not.
+                tick += 1;
+                pace.tick(at + native * i as u32, tick, native);
+            }
+        }
+        // 60 ticks spanned over 59 intervals — the clock ran 1.6% fast and
+        // the sound squeezes by the same amount.
+        assert!(
+            (0.97..0.99).contains(&pace.scale),
+            "scale {}",
+            pace.scale
+        );
+        // But the stretch may only bend as far as the DRC carries it.
+        assert!((stretched(pace.scale) - 0.995).abs() < 1e-9);
+        assert!((stretched(1.5) - 1.005).abs() < 1e-9);
+        assert!((stretched(1.0) - 1.0).abs() < 1e-9);
     }
 
     #[test]

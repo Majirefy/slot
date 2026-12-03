@@ -28,6 +28,53 @@ const RENAMED: [(&str, &str); 4] = [
     ("Labels/cart_shell.ini", crate::LABELS_SHELL_FILE),
 ];
 
+/// Cards upgraded from an older build carry the previous default as an explicit
+/// `gb_core` line in slot.state. That line would otherwise beat the new default
+/// forever, so rewrite it exactly once. A core the player picks after the marker
+/// exists is never touched.
+const GB_CORE_MIGRATED: &str = "Config/gb_core_migrated";
+
+fn migrate_gb_core(root: &Path) -> io::Result<()> {
+    let marker = root.join(GB_CORE_MIGRATED);
+    if marker.exists() {
+        return Ok(());
+    }
+
+    let path = root.join(CONFIG_DIR).join("slot.state");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        let mut out = String::with_capacity(text.len());
+        let mut changed = false;
+        for segment in text.split_inclusive('\n') {
+            let (line, lf) = match segment.strip_suffix('\n') {
+                Some(line) => (line, "\n"),
+                None => (segment, ""),
+            };
+            let (body, cr) = match line.strip_suffix('\r') {
+                Some(body) => (body, "\r"),
+                None => (line, ""),
+            };
+            if let Some(value) = body.strip_prefix("gb_core=") {
+                if matches!(
+                    value.trim().to_ascii_lowercase().as_str(),
+                    "mgba" | "gambatte"
+                ) {
+                    out.push_str("gb_core=armgba");
+                    out.push_str(cr);
+                    out.push_str(lf);
+                    changed = true;
+                    continue;
+                }
+            }
+            out.push_str(segment);
+        }
+        if changed {
+            crate::atomic::atomic_write(&path, out.as_bytes())?;
+        }
+    }
+
+    std::fs::write(marker, b"1")
+}
+
 pub fn move_config(root: &Path) -> io::Result<()> {
     let config = root.join(CONFIG_DIR);
     std::fs::create_dir_all(&config)?;
@@ -57,5 +104,5 @@ pub fn move_config(root: &Path) -> io::Result<()> {
             std::fs::remove_dir_all(&path)?;
         }
     }
-    Ok(())
+    migrate_gb_core(root)
 }

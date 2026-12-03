@@ -167,10 +167,28 @@ impl FbdevSurface {
             .or_else(|| attr("virtual_size").as_deref().and_then(panel_size))
             .unwrap_or(FALLBACK_PANEL);
         eprintln!("slot: fb0 hint {}x{}", hint.0, hint.1);
-        FbdevSurface::open(hint)
+        FbdevSurface::open(hint, true)
     }
 
-    fn open(hint: (u32, u32)) -> Result<Self, GfxError> {
+    /// Open the panel at a size Slot already knows, such as the size the
+    /// display driver reports after coming back from HDMI. Panel gamma
+    /// calibration still applies.
+    pub fn sized(size: (u32, u32)) -> Result<Self, GfxError> {
+        eprintln!("slot: fb0 set to {}x{}", size.0, size.1);
+        FbdevSurface::open(size, true)
+    }
+
+    /// Open the HDMI framebuffer at the size Slot just set up. The panel's
+    /// gamma LUT is for its LCD, not a TV, so turn it off and do not apply it.
+    pub fn hdmi(size: (u32, u32)) -> Result<Self, GfxError> {
+        eprintln!("slot: fb0 set to {}x{}", size.0, size.1);
+        if let Err(e) = crate::displaycal::disable() {
+            eprintln!("slot: display calibration off for HDMI: {e}");
+        }
+        FbdevSurface::open(size, false)
+    }
+
+    fn open(hint: (u32, u32), calibrate: bool) -> Result<Self, GfxError> {
         let egl = Egl::load()?;
         let gles = open("libGLESv2.so.2").or_else(|_| open("libGLESv2.so"))?;
         unsafe {
@@ -242,8 +260,10 @@ impl FbdevSurface {
             }
             (egl.swap_interval)(display, 1);
             let size = query_size(&egl, display, surface).unwrap_or(hint);
-            if let Err(e) = crate::displaycal::apply_device() {
-                eprintln!("slot: display calibration: {e}");
+            if calibrate {
+                if let Err(e) = crate::displaycal::apply_device() {
+                    eprintln!("slot: display calibration: {e}");
+                }
             }
             Ok(FbdevSurface {
                 egl,

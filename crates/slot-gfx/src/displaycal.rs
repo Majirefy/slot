@@ -8,6 +8,7 @@ use std::os::fd::AsRawFd;
 
 const SET_GAMMA_TABLE: c_ulong = 0x10b;
 const ENABLE_GAMMA: c_ulong = 0x10c;
+const DISABLE_GAMMA: c_ulong = 0x10d;
 
 extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
@@ -81,6 +82,21 @@ fn apply_table(
         ],
     )?;
     send(ENABLE_GAMMA, &[0; 4])
+}
+
+/// Turn the panel's gamma LUT off. HDMI goes straight to the TV; the panel's
+/// calibration has no place there, and a LUT left enabled from the panel
+/// session must not colour the TV picture.
+pub(crate) fn disable() -> io::Result<()> {
+    let disp = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/disp")?;
+    if unsafe { ioctl(disp.as_raw_fd(), DISABLE_GAMMA, [0u32; 4].as_ptr()) } < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 
 pub(crate) fn apply_device() -> io::Result<()> {

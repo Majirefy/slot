@@ -1698,6 +1698,10 @@ impl Frontend {
         self.stop();
     }
 
+    pub fn set_external_display(&mut self, on: bool) {
+        self.session.app_mut().set_external_display(on);
+    }
+
     pub fn repairing(&self) -> bool {
         self.session.app().ready_to_repair() && self.session.achievement_flush_ready()
     }
