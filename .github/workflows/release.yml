@@ -60,6 +60,14 @@ jobs:
             sleep 10
           done
 
+      # Cores move upstream between our releases. Resolve the newest pinned revisions
+      # before the build so a new card carries current cores. This build is the gate:
+      # if an upstream change breaks a patch, the workflow fails and nothing ships.
+      - name: Refresh pinned core versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/update-cores.sh
+
       - name: Build the tree
         run: task dist:device OUT="slot-${GITHUB_REF_NAME}"
 
