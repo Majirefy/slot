@@ -148,7 +148,17 @@ pub fn run() {
     let show_fps = root.join(SHOW_FPS).is_file();
     let mut ds_overlay = DsOverlayTextures::default();
     let mut fps = Fps::default();
-    frontend.drive_emulator();
+    // On a TV the loop cannot hold the native deadline at 720p — the swap
+    // misses its vsync and the present rate lands at 35-50 a second — and a
+    // present-locked worker then drags the game to that rate: the game runs
+    // slow, and the audio it carries falls under real time and breaks up.
+    // Leave the worker unlocked there instead, so it paces itself at the
+    // game's native rate: the game keeps real time, the sound fills it, and
+    // the loop shows the newest frame it manages to present. The panel holds
+    // its deadline and keeps the present-locked path.
+    if !on_tv {
+        frontend.drive_emulator();
+    }
     let mut pacer = FramePacer::new(Instant::now());
     let (mut frames, mut steps, mut stale) = (0u32, 0u32, 0u32);
     let mut said = Instant::now();
