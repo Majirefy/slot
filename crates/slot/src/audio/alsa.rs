@@ -20,6 +20,14 @@ const CHANNELS: c_uint = 2;
 
 const LATENCY_US: c_uint = 40_000;
 
+/// HDMI's sound card gets a roomier buffer. Its clock follows the TV's video
+/// timing instead of a crystal, and at 1080p60 the heavier picture makes the
+/// sound thread wait on the renderer more often, so the codec's 40 ms buffer
+/// runs dry between writes and the sound breaks up. The panel's own devices
+/// sit behind BaseOS's deep ALSA config and never saw this; the extra latency
+/// is also lost behind a TV's own audio delay.
+const HDMI_LATENCY_US: c_uint = 120_000;
+
 const PERIOD_FRAMES: usize = 512;
 
 const RELEASE_AFTER: Duration = Duration::from_secs(3);
@@ -118,6 +126,11 @@ impl Alsa {
                 }
                 continue;
             }
+            let latency = if HDMI_DEVICES.contains(&name.as_str()) {
+                HDMI_LATENCY_US
+            } else {
+                LATENCY_US
+            };
             let err = unsafe {
                 (self.set_params)(
                     pcm,
@@ -126,7 +139,7 @@ impl Alsa {
                     CHANNELS,
                     rate,
                     1,
-                    LATENCY_US,
+                    latency,
                 )
             };
             if err < 0 {
