@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use slot::app::BottomSource;
 use slot::frontend::Frontend;
 use slot::input::DeviceInput;
-use slot::pacing::FramePacer;
+use slot::pacing::{FramePacer, PresentPacer};
 use slot::panel_turn::{panel_turn, PanelTurn};
 use slot::screen::Screen;
 use slot_gfx::hdmi::{self, CableWatch};
@@ -160,6 +160,8 @@ pub fn run() {
         frontend.drive_emulator();
     }
     let mut pacer = FramePacer::new(Instant::now());
+    let mut present = PresentPacer::new();
+    let mut presented = false;
     let (mut frames, mut steps, mut stale) = (0u32, 0u32, 0u32);
     let mut said = Instant::now();
     let mut rest = None;
@@ -180,9 +182,18 @@ pub fn run() {
             input.rest(most);
             // Rested, the frame is due now, and none is owed for the while it rested.
             pacer = FramePacer::new(Instant::now());
+            presented = false;
+        } else if let Some(at) = present.plan(began).filter(|_| on_tv && presented) {
+            // On the TV the last swap tells when the next flip comes; wake so
+            // this frame's work and swap land just on it. The fbdev swap only
+            // blocks when it misses the flip, so sleeping for the game's
+            // deadline alone lets the swap straddle two — the alternating
+            // 13/28 ms presents that cost a third of the presents.
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
         } else if let Some(left) = deadline.checked_duration_since(Instant::now()) {
             std::thread::sleep(left);
         }
+        let woke = Instant::now();
         input.steer_with_stick(frontend.app().left_stick_dpad());
         frontend.advance(&mut input);
         cpu.set(frontend.cpu_governor());
@@ -227,6 +238,7 @@ pub fn run() {
         let next = frontend.app().next_frame();
         rest = next.rest;
         if next.still {
+            presented = false;
             continue;
         }
         frontend.render(&mut compositor, window);
@@ -247,6 +259,12 @@ pub fn run() {
             return;
         }
         let swap_took = swap.elapsed();
+        // Feed the display's own answer back: how long the frame took to get
+        // here, and whether the swap blocked on a flip it can be timed by.
+        if on_tv {
+            presented = true;
+            present.swapped(swap - woke, swap_took > Duration::from_millis(1));
+        }
         if let Some(pass) = ds.as_ref() {
             let power = frontend.ds_frame().map(|_| frontend.screen_power());
             let source = frontend.bottom_source();

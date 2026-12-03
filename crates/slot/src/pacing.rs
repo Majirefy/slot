@@ -90,9 +90,134 @@ impl FramePacer {
     }
 }
 
+const PRESENT_MARGIN: Duration = Duration::from_micros(1500);
+const PRESENT_WORK_WINDOW: usize = 32;
+
+/// Paces presents at the display's refresh on a screen whose swap cannot
+/// report its vsync — the H700's fbdev, where a swap only blocks when it
+/// misses the flip. The plan wakes early enough that the frame's work and
+/// swap finish just before the next expected flip, and the true refresh
+/// period is learned from the swaps that blocked on one. KMS reports real
+/// vblanks and paces from those instead.
+pub struct PresentPacer {
+    period: Duration,
+    work: Duration,
+    works: [Duration; PRESENT_WORK_WINDOW],
+    next: usize,
+    learns: bool,
+    last_return: Option<Instant>,
+}
+
+impl PresentPacer {
+    pub fn new() -> Self {
+        Self {
+            period: Duration::from_micros(16_760),
+            work: Duration::from_millis(4),
+            works: [Duration::from_millis(4); PRESENT_WORK_WINDOW],
+            next: 0,
+            learns: true,
+            last_return: None,
+        }
+    }
+
+    /// When to wake so the frame in front of us swaps on the next flip. The
+    /// anchor is the last swap's return; without one there is nothing to pace
+    /// from and the frame goes out at once.
+    pub fn plan(&self, now: Instant) -> Option<Instant> {
+        let delay = self.period.saturating_sub(self.work + PRESENT_MARGIN);
+        self.last_return
+            .map(|last| last + delay)
+            .filter(|at| *at > now)
+    }
+
+    /// A swap came back. `work` is the time the frame took before the swap;
+    /// `blocked` says the swap waited on the display. Returns whether the
+    /// present missed its flip by more than half a period.
+    pub fn swapped(&mut self, work: Duration, blocked: bool) -> bool {
+        let now = Instant::now();
+        let seen = self.last_return.map(|last| now - last);
+        let mut missed = false;
+        if let Some(seen) = seen {
+            missed = seen > self.period.mul_f64(1.5);
+            if self.learns
+                && blocked
+                && seen > Duration::from_millis(12)
+                && seen < Duration::from_millis(22)
+            {
+                self.period = self.period.mul_f64(0.95) + seen.mul_f64(0.05);
+            }
+        }
+        self.works[self.next] = work;
+        self.next = (self.next + 1) % PRESENT_WORK_WINDOW;
+        self.work = self.works.iter().copied().max().unwrap_or(work);
+        self.last_return = Some(now);
+        missed
+    }
+}
+
+impl Default for PresentPacer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn present_plan_wakes_before_the_next_flip() {
+        let start = Instant::now();
+        let mut pacer = PresentPacer::new();
+        assert_eq!(pacer.plan(start), None, "no swap yet, nothing to pace from");
+        pacer.swapped(Duration::from_millis(3), false);
+        let now = Instant::now();
+        let at = pacer.plan(now).expect("pace from the last swap");
+        let delay = at - now;
+        // A 16.76 ms guess less the 4 ms work estimate and the margin.
+        assert!(delay > Duration::from_millis(10), "{delay:?}");
+        assert!(delay < Duration::from_millis(13), "{delay:?}");
+    }
+
+    #[test]
+    fn present_plan_passes_when_the_wake_has_already_gone() {
+        let mut pacer = PresentPacer::new();
+        pacer.swapped(Duration::from_millis(4), false);
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(
+            pacer.plan(Instant::now()),
+            None,
+            "late already, show the frame at once"
+        );
+    }
+
+    #[test]
+    fn blocked_swaps_learn_the_display_period() {
+        let mut pacer = PresentPacer::new();
+        pacer.swapped(Duration::from_millis(4), false);
+        // Each swap blocked on a real ~17 ms flip; the blend picks it up.
+        for _ in 0..24 {
+            std::thread::sleep(Duration::from_millis(17));
+            pacer.swapped(Duration::from_millis(4), true);
+        }
+        let now = Instant::now();
+        let at = pacer.plan(now).expect("pace from the last swap");
+        let delay = at - now;
+        // About 17 ms less the 4 ms work estimate and the margin.
+        assert!(delay > Duration::from_millis(10), "{delay:?}");
+        assert!(delay < Duration::from_millis(13), "{delay:?}");
+    }
+
+    #[test]
+    fn a_long_gap_reports_a_missed_flip() {
+        let mut pacer = PresentPacer::new();
+        pacer.swapped(Duration::from_millis(4), false);
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(
+            pacer.swapped(Duration::from_millis(4), false),
+            "over one and a half periods since the last swap"
+        );
+    }
 
     #[test]
     fn invalid_core_rates_fall_back_to_ui_rate() {
