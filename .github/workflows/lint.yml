@@ -31,10 +31,6 @@ jobs:
       - name: task lint
         run: task lint
 
-      - name: temporary slot-store core default tests
-        if: ${{ !cancelled() }}
-        run: cargo test -p slot-store --test config --test core --test gb_core
-
       - name: task lint:device
         if: ${{ !cancelled() }}
         run: task lint:device
