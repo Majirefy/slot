@@ -31,6 +31,9 @@ jobs:
       - name: task lint
         run: task lint
 
+      - name: temporary layout test for HDMI verification
+        run: cargo test -p slot --test layout -- --nocapture
+
       - name: task lint:device
         if: ${{ !cancelled() }}
         run: task lint:device
