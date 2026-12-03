@@ -4,7 +4,7 @@ use slot::app::{App, Phase};
 use slot_gfx::{Canvas, Draw};
 use slot_input::Action;
 use slot_store::{Cart, Platform};
-use slot_ui::MOUTH_H;
+use slot_ui::{QuickRow, MOUTH_H};
 
 const PANEL_4_3: (u32, u32) = (640, 480);
 const NATIVE: Canvas = Canvas { w: 640.0, h: 480.0 };
@@ -400,4 +400,19 @@ fn an_unlisted_canvas_gets_the_placeholder_not_a_stretched_bezel() {
     assert_eq!(a.bezel_art(), None);
     assert!(playing((720, 480)).placeholder_bezel().is_none());
     assert!(playing((640, 480)).placeholder_bezel().is_none());
+}
+
+#[test]
+fn on_hdmi_the_game_is_framed_in_black_and_the_bezel_row_is_hidden() {
+    // The fork keeps its green placeholder on panels; on a TV it would be a
+    // bright green border, so HDMI uses black and offers no bezel control.
+    let green = [50.0 / 255.0, 205.0 / 255.0, 50.0 / 255.0, 1.0];
+    let mut tv = playing((1280, 720));
+    assert_eq!(tv.placeholder_bezel(), Some(green));
+    tv.set_external_display(true);
+    assert_eq!(tv.placeholder_bezel(), Some([0.0, 0.0, 0.0, 1.0]));
+    assert!(tv.in_game_hidden().contains(&QuickRow::Bezel));
+    // Back on the panel, the fork's original behaviour returns.
+    tv.set_external_display(false);
+    assert_eq!(tv.placeholder_bezel(), Some(green));
 }

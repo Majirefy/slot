@@ -26,6 +26,24 @@ const RELEASE_AFTER: Duration = Duration::from_secs(3);
 
 const DEVICES: [&str; 4] = ["plug:default", "default", "plughw:0,0", "hw:0,0"];
 
+/// The H700's HDMI sound card, tried first while the picture is on a TV.
+const HDMI_DEVICES: [&str; 2] = ["plughw:CARD=ahubhdmi,DEV=0", "plughw:ahubhdmi"];
+
+/// Set by Slot at start-up, before any sound opens, when the picture is on
+/// HDMI.
+pub const HDMI_ENV: &str = "SLOT_AUDIO_HDMI";
+
+/// Try HDMI's sound card first while the picture is on a TV, then the usual
+/// devices. A USB card, when present, still takes priority in `devices`.
+fn fallback_devices() -> Vec<&'static str> {
+    let hdmi = std::env::var_os(HDMI_ENV).is_some();
+    hdmi.then_some(HDMI_DEVICES)
+        .into_iter()
+        .flatten()
+        .chain(DEVICES)
+        .collect()
+}
+
 const USB_CHECK_EVERY: Duration = Duration::from_secs(1);
 
 type PcmOpen = unsafe extern "C" fn(*mut *mut c_void, *const c_char, c_int, c_int) -> c_int;
@@ -85,7 +103,7 @@ impl Alsa {
 
     fn open_pcm(&self, rate: u32, usb: Option<u32>) -> Result<*mut c_void, AudioError> {
         let mut last = AudioError::NoDevice;
-        for name in devices(usb, &DEVICES) {
+        for name in devices(usb, &fallback_devices()) {
             let Ok(cname) = CString::new(name.as_str()) else {
                 continue;
             };

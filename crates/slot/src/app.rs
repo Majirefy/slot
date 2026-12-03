@@ -813,6 +813,8 @@ pub struct App {
     power: Option<Power>,
     dozed_at: Millis,
     woke_on_press: bool,
+    /// The picture is on a TV over HDMI: the lid does nothing.
+    external_display: bool,
     autosave_at: Millis,
     resume_at: Millis,
     loading: Option<LoadingMark>,
@@ -1004,7 +1006,10 @@ fn wallpaper_of_rack(rack: Rack, files: &[String]) -> Option<String> {
         })
 }
 
+/// Slot's lime-green placeholder, kept for panels without bezels yet.
 const PLACEHOLDER_BEZEL: [f32; 4] = [50.0 / 255.0, 205.0 / 255.0, 50.0 / 255.0, 1.0];
+/// On a TV the same green is a bright border around the game; use plain black.
+const TV_PLACEHOLDER_BEZEL: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 pub(crate) fn shift_down(draws: &mut [Draw], dy: f32) {
     if dy == 0.0 {
@@ -1357,6 +1362,7 @@ impl App {
             power: None,
             dozed_at: 0,
             woke_on_press: false,
+            external_display: false,
             autosave_at: AUTOSAVE_MS,
             resume_at: RESUME_MS,
             loading: None,
@@ -2727,7 +2733,11 @@ impl App {
     }
 
     pub fn in_game_hidden(&self) -> Vec<QuickRow> {
-        let no_bezel = self.playing_platform().hardware() == Platform::Gba && !self.framed_panel();
+        // On a TV the bezel row would only offer the placeholder, so it isn't
+        // offered there. Other panels keep the fork's existing behaviour.
+        let no_bezel = (self.playing_platform().hardware() == Platform::Gba
+            && !self.framed_panel())
+            || self.external_display;
         let mut hidden = Vec::new();
         if !self.palette_live {
             hidden.push(QuickRow::Palette);
@@ -6245,7 +6255,20 @@ impl App {
         }
     }
 
+    /// The picture is on a TV over HDMI. Closing the lid then leaves the game
+    /// running, as the handheld is being used as a controller.
+    pub fn set_external_display(&mut self, on: bool) {
+        self.external_display = on;
+    }
+
+    pub fn external_display(&self) -> bool {
+        self.external_display
+    }
+
     pub fn apply(&mut self, action: Action) {
+        if self.external_display && matches!(action, Action::LidClose | Action::LidOpen) {
+            return;
+        }
         self.track_held_dir(action);
         if self.shutting_down() {
             return;
@@ -9128,7 +9151,14 @@ impl App {
     }
 
     pub fn placeholder_bezel(&self) -> Option<[f32; 4]> {
-        self.table_panel().then_some(PLACEHOLDER_BEZEL)
+        if !self.table_panel() {
+            return None;
+        }
+        Some(if self.external_display {
+            TV_PLACEHOLDER_BEZEL
+        } else {
+            PLACEHOLDER_BEZEL
+        })
     }
 
     fn table_panel(&self) -> bool {
