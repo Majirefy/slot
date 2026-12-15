@@ -626,7 +626,7 @@ tasks:
           curl -fsSL -o vendor/dsperate-src.tar.gz \
             "https://github.com/beebono/DSperate/archive/{{.DSPERATE_COMMIT}}.tar.gz"
         fi
-        tar -tzf vendor/dsperate-src.tar.gz | grep -q "^DSperate-{{.DSPERATE_COMMIT}}/src/core/nds.h$"
+        tar -tzf vendor/dsperate-src.tar.gz | grep "^DSperate-{{.DSPERATE_COMMIT}}/src/core/nds.h$" >/dev/null
         sh cores/dsperate/build.sh build-host {{.DSPERATE_COMMIT}} vendor/dsperate-src.tar.gz target-host/dsperate vendor
       - file vendor/slot_ds.dylib | grep -q "Mach-O"
       - 'echo "built vendor/slot_ds.dylib for the Mac @ {{.DSPERATE_COMMIT}}"'
@@ -648,7 +648,7 @@ tasks:
               vendor/dsperate-src.tar.gz vendor/dsperate-src.sha
         curl -fsSL -o vendor/dsperate-src.tar.gz \
           "https://github.com/beebono/DSperate/archive/{{.DSPERATE_COMMIT}}.tar.gz"
-        tar -tzf vendor/dsperate-src.tar.gz | grep -q "^DSperate-{{.DSPERATE_COMMIT}}/src/core/nds.h$"
+        tar -tzf vendor/dsperate-src.tar.gz | grep "^DSperate-{{.DSPERATE_COMMIT}}/src/core/nds.h$" >/dev/null
       - |
         set -eu
         build="sh cores/dsperate/build.sh build {{.DSPERATE_COMMIT}} vendor/dsperate-src.tar.gz target-device/dsperate vendor"
