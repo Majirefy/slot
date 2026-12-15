@@ -1,9 +1,11 @@
-# v1.16.0-majirefy.7
+# v1.16.0-majirefy.8
 
 Based on [pvaibhav's slot v1.16.0-pvaibhav.2](https://github.com/pvaibhav/slot/releases/tag/v1.16.0-pvaibhav.2), itself built on [upstream slot 1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0), with a music and audiobook player built in, [mute](https://github.com/Majirefy/mute-player), under Music in the quick menu.
 
-This is the first release published from [Majirefy/slot](https://github.com/Majirefy/slot). It brings the fork current:
+The first release from [Majirefy/slot](https://github.com/Majirefy/slot), v1.16.0-majirefy.7,
+brought the fork current. This refresh carries the first automatic core update:
 
+- **Gambatte refreshed:** the automatic core updater moved Gambatte to `c29be25d…`, with upstream's new Game Boy link-cable and Game Boy Color infrared support over the libretro link interface, serial and link timing fixes, save-state fixes and its new link tests. The aarch64 core build and compatibility checks passed before the change was merged.
 - **Zpix throughout:** every label in slot and in mute now uses the bundled [Zpix (最像素)](https://github.com/SolidZORO/zpix-pixel-font) pixel typeface, which covers Latin and CJK in one face. No fallback font is needed for Chinese titles, artists, albums or lyrics.
 - **Emulator cores brought up to date:** mGBA, gpSP, Gambatte and arqGBA are pinned to current upstream revisions, and DSperate is updated with them. The former armGBA core is now [arqGBA](https://github.com/Arqulation/arqGBA), including its new Arqulators submodule. A former armGBA choice and its save states are migrated to arqGBA, and old state-server names still resolve.
 - **Automatic core updates:** a GitHub Action runs after a successful release and once a week. It resolves each upstream core's newest stable release (or default branch when it has no releases), builds the aarch64 cores, runs the available core and compatibility checks, and opens a draft pull request that is marked ready only after those checks pass.
@@ -25,7 +27,7 @@ Earlier fork work carried into this build:
 
 This is a preview for feedback. Music is decoded with Symphonia (MPL-2.0), resampled with Rubato, tagged with Lofty, and played at another speed with SoundTouch (LGPL-2.1, built from its sources); Opus is decoded with libopus (BSD-3-Clause, built from its sources).
 
-Unzip, then copy the contents of `slot-v1.16.0-majirefy.7/` onto SD2. Your saves and settings are preserved. Join your Wi-Fi again from Network in the shelf menu; slot deletes the old `Config/wifi.toml` and the `slot-services` and `slot-net` files on its first start. A card from before keeps an unused `System/muse/` and `System/muse.sh`, safe to delete.
+Unzip, then copy the contents of `slot-v1.16.0-majirefy.8/` onto SD2. Your saves and settings are preserved. Join your Wi-Fi again from Network in the shelf menu; slot deletes the old `Config/wifi.toml` and the `slot-services` and `slot-net` files on its first start. A card from before keeps an unused `System/muse/` and `System/muse.sh`, safe to delete.
 
 For labels without Wi-Fi, copy `Artwork.pack`, beside the zip in this release, into `Labels/` on your SD card. Cart images in `Artwork.pack` come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) and its contributors. Label artwork belongs to each game's publisher. The pack is free for personal use; please don't sell it.
 

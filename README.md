@@ -80,7 +80,7 @@ and put it on the card as upstream's guide says for slot. Its
 [release notes](RELEASE_NOTES.md) describe the changes since the previous fork release.
 
 A release uses upstream's version with a `-majirefy` suffix: `v1.16.0-majirefy.1` was the
-first built on upstream 1.16.0, and this release is `v1.16.0-majirefy.7`.
+first built on upstream 1.16.0, and this release is `v1.16.0-majirefy.8`.
 
 ## Core updates
 
