@@ -41,6 +41,10 @@ jobs:
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl file git jq patch perl \
             cmake ninja-build libvulkan-dev
+          # The checkout action trusts its working directory only for the
+          # checkout step's temporary HOME. The later Git steps run with the
+          # container's persistent HOME, which needs the same trust.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
           gh_version=2.107.0
           gh_tgz="gh_${gh_version}_linux_arm64.tar.gz"
