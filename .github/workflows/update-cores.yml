@@ -20,7 +20,10 @@ jobs:
     name: update core pins
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04-arm
-    container: rust:1-bullseye
+    # DSperate builds its GPU code against Debian bookworm's Vulkan headers in the image its
+    # taskfile names (bullseye's headers predate the extensions it uses). This job only checks
+    # the cores; the release build is the one that must stay on bullseye.
+    container: rust:1-bookworm
     timeout-minutes: 120
     permissions:
       contents: write
