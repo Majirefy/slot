@@ -39,7 +39,6 @@ jobs:
       - name: Install build tools, GitHub CLI and Task
         run: |
           set -eu
-          sed -i '/bullseye-security/d' /etc/apt/sources.list
           apt-get -o Acquire::Check-Valid-Until=false update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl file git jq patch perl \
