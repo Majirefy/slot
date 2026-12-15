@@ -7,6 +7,9 @@ This fork is upstream slot (pvaibhav/slot, itself slot-cfw/slot) plus a music an
 audiobook player. Keep it that way: new behaviour lives in new crates and modules, upstream
 files change only at a few one-line hooks, so `git merge upstream/...` stays cheap.
 
+The decisions and device lessons from the Zpix, arqGBA, HDMI and automatic-core-update work
+are in [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md).
+
 ## Layout
 
 | Where | What |
