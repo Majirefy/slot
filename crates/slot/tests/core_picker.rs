@@ -4,7 +4,7 @@ use slot_ui::Millis;
 
 const PAIR: &[Core] = &[Core::Mgba, Core::Gpsp];
 const GB_PAIR: &[Core] = &[Core::Mgba, Core::Gambatte];
-const THREE: &[Core] = &[Core::Mgba, Core::Armgba, Core::Gpsp];
+const THREE: &[Core] = &[Core::Mgba, Core::ArqGba, Core::Gpsp];
 
 fn opened(seat: Core, at: Millis) -> CorePicker {
     opened_on(PAIR, seat, at)
@@ -206,15 +206,15 @@ fn the_arrows_do_nothing_while_the_picker_waits() {
 }
 
 #[test]
-fn a_game_boy_row_hops_right_through_armgba_to_gambatte() {
+fn a_game_boy_row_hops_right_through_arqgba_to_gambatte() {
     let mut p = opened_on(Core::row(Platform::Gb), Core::Mgba, 0);
     assert_eq!(p.press(Press::Right, 400), Outcome::Nothing);
-    assert_eq!(p.seat(), Core::Armgba);
+    assert_eq!(p.seat(), Core::ArqGba);
     let mid = p.chip(400 + HOP_MS / 2);
     assert_eq!(mid.seated, None);
     assert!(mid.tip > 0.0, "a chip moving right should lean right");
     let landed = p.chip(400 + HOP_MS);
-    assert_eq!(landed.seated, Some(Core::Armgba));
+    assert_eq!(landed.seated, Some(Core::ArqGba));
     assert_eq!((landed.across, landed.lift), (1.0, 0.0));
     assert_eq!(p.press(Press::Right, 400 + HOP_MS), Outcome::Nothing);
     let landed = p.chip(400 + 2 * HOP_MS);
@@ -238,13 +238,13 @@ fn a_game_boy_row_refuses_left_from_mgba() {
 fn a_gba_row_never_seats_gambatte() {
     let mut p = opened_on(Core::row(Platform::Gba), Core::Mgba, 0);
     p.press(Press::Right, 400);
-    assert_eq!(p.seat(), Core::Armgba);
+    assert_eq!(p.seat(), Core::ArqGba);
     p.press(Press::Right, 400 + HOP_MS);
     assert_eq!(p.seat(), Core::Gpsp);
     assert_eq!(p.press(Press::Right, 400 + 2 * HOP_MS), Outcome::Refused);
     p.press(Press::Left, 400 + 3 * HOP_MS);
-    assert_eq!(p.seat(), Core::Armgba);
-    assert_eq!(p.chip(400 + 4 * HOP_MS).seated, Some(Core::Armgba));
+    assert_eq!(p.seat(), Core::ArqGba);
+    assert_eq!(p.chip(400 + 4 * HOP_MS).seated, Some(Core::ArqGba));
 }
 
 #[test]
@@ -268,7 +268,7 @@ fn back_mid_hop_on_a_game_boy_pair_turns_back_to_mgba() {
 
 #[test]
 fn the_chip_rests_on_its_own_seat_in_a_row_of_three() {
-    for (seat, across) in [(Core::Mgba, 0.0), (Core::Armgba, 1.0), (Core::Gpsp, 2.0)] {
+    for (seat, across) in [(Core::Mgba, 0.0), (Core::ArqGba, 1.0), (Core::Gpsp, 2.0)] {
         let chip = opened_on(THREE, seat, 0).chip(0);
         assert_eq!((chip.seated, chip.across), (Some(seat), across));
     }
@@ -280,7 +280,7 @@ fn from_the_middle_seat_left_and_right_each_hop_one_seat() {
         (Press::Left, Core::Mgba, 0.5, 0.0, -1.0),
         (Press::Right, Core::Gpsp, 1.5, 2.0, 1.0),
     ] {
-        let mut p = opened_on(THREE, Core::Armgba, 0);
+        let mut p = opened_on(THREE, Core::ArqGba, 0);
         assert_eq!(p.press(press, 400), Outcome::Nothing);
         assert_eq!(p.seat(), lands);
         let flying = p.chip(400 + HOP_MS / 2);
@@ -330,7 +330,7 @@ fn a_second_press_mid_hop_hops_on_as_the_chip_lands() {
 
 #[test]
 fn a_press_past_the_end_mid_hop_is_dropped_without_a_shake() {
-    let mut p = opened_on(THREE, Core::Armgba, 0);
+    let mut p = opened_on(THREE, Core::ArqGba, 0);
     p.press(Press::Right, 400);
     assert_eq!(p.press(Press::Right, 450), Outcome::Nothing);
     assert_eq!(p.chip(450).shake, 0.0);
@@ -340,12 +340,12 @@ fn a_press_past_the_end_mid_hop_is_dropped_without_a_shake() {
 
 #[test]
 fn back_mid_hop_in_a_row_of_three_turns_round_without_a_jump() {
-    let mut p = opened_on(THREE, Core::Armgba, 0);
+    let mut p = opened_on(THREE, Core::ArqGba, 0);
     p.press(Press::Right, 400);
     let at = 400 + HOP_MS / 4;
     let before = p.chip(at);
     assert_eq!(p.press(Press::Left, at), Outcome::Nothing);
-    assert_eq!(p.seat(), Core::Armgba);
+    assert_eq!(p.seat(), Core::ArqGba);
     let after = p.chip(at);
     assert!(
         (after.across - before.across).abs() < 0.02 && (after.lift - before.lift).abs() < 0.02,
@@ -356,7 +356,7 @@ fn back_mid_hop_in_a_row_of_three_turns_round_without_a_jump() {
         "the turned chip still leans right"
     );
     let landed = p.chip(at + HOP_MS);
-    assert_eq!((landed.seated, landed.across), (Some(Core::Armgba), 1.0));
+    assert_eq!((landed.seated, landed.across), (Some(Core::ArqGba), 1.0));
 }
 
 #[test]
@@ -365,10 +365,10 @@ fn back_while_a_second_hop_waits_cancels_only_the_second_hop() {
     p.press(Press::Right, 400);
     p.press(Press::Right, 450);
     assert_eq!(p.press(Press::Left, 500), Outcome::Nothing);
-    assert_eq!(p.seat(), Core::Armgba);
+    assert_eq!(p.seat(), Core::ArqGba);
     assert!(p.chip(500).tip > 0.0, "the chip turned round");
-    assert_eq!(p.chip(400 + HOP_MS).seated, Some(Core::Armgba));
-    assert_eq!(p.chip(400 + 2 * HOP_MS).seated, Some(Core::Armgba));
+    assert_eq!(p.chip(400 + HOP_MS).seated, Some(Core::ArqGba));
+    assert_eq!(p.chip(400 + 2 * HOP_MS).seated, Some(Core::ArqGba));
 }
 
 #[test]

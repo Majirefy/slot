@@ -94,7 +94,7 @@ fn own_canvas(canvas: crate::layout::Canvas, picture: (u32, u32), sizing: Sizing
 
 pub fn game_layout(window: (u32, u32), picture: (u32, u32), sizing: Sizing) -> GameLayout {
     let size = match crate::layout::fills(window) {
-        true => crate::layout::panel_pixels(window),
+        true => crate::layout::drawing_pixels(window),
         false => (OUT_W, OUT_H),
     };
     let canvas = crate::layout::Canvas {

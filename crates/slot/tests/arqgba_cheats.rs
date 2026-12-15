@@ -1,4 +1,4 @@
-//! Cheats on the real armGBA core, through slot's own cheat files and emulator thread.
+//! Cheats on the real arqGBA core, through slot's own cheat files and emulator thread.
 
 mod arm;
 mod common;
@@ -81,13 +81,13 @@ const CHT: &str = "cheats = 3\n\
     cheat2_desc = \"VBA\"\ncheat2_code = \"02000020:4AFE\"\ncheat2_enable = false\n";
 
 #[test]
-fn a_raw_ram_cheat_writes_armgbas_memory_each_frame_and_stops_when_turned_off() {
+fn a_raw_ram_cheat_writes_arqgbas_memory_each_frame_and_stops_when_turned_off() {
     let _g = common::core_lock();
     let dylib = common::repo_root()
         .join("vendor")
-        .join(slot::core::dylib_name(Core::Armgba));
+        .join(slot::core::dylib_name(Core::ArqGba));
     if !dylib.exists() {
-        eprintln!("no armGBA core on this host, skipping");
+        eprintln!("no arqGBA core on this host, skipping");
         return;
     }
     let d = common::tmp_root_with_real_carts(&["Cheat"]);
@@ -101,14 +101,14 @@ fn a_raw_ram_cheat_writes_armgbas_memory_each_frame_and_stops_when_turned_off() 
         ["CodeBreaker 16-bit", "CodeBreaker 8-bit", "VBA"]
     );
 
-    let core = slot::core::open_core_for(d.path(), Core::Armgba, "auto", false, &[dylib]);
+    let core = slot::core::open_core_for(d.path(), Core::ArqGba, "auto", false, &[dylib]);
     let mut sink = StubSink::draining();
     sink.open(32_768).expect("open the stub sink");
     let emu = EmuHandle::spawn(core, rom.clone(), sink.ring(), None, None);
     emu.set_speed(Speed::Normal);
     let deadline = Instant::now() + Duration::from_secs(10);
     while emu.state() != CoreState::Ready {
-        assert!(Instant::now() < deadline, "armGBA never loaded the game");
+        assert!(Instant::now() < deadline, "arqGBA never loaded the game");
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(

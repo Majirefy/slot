@@ -55,7 +55,7 @@ Shimmerless shader
 <div class="keys" markdown>
 
 Typeface
-:   [Open Sans](https://github.com/googlefonts/opensans), under the SIL Open Font License
+:   [Zpix (最像素)](https://github.com/SolidZORO/zpix-pixel-font) by SolidZORO, free for personal projects
 
 Symbols
 :   [Nerd Fonts](https://www.nerdfonts.com) by Ryan L. McIntyre, under MIT

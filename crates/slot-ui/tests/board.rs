@@ -513,26 +513,6 @@ fn every_chip_name_in_a_board_row_fits_its_chip_with_room_either_side() {
 }
 
 #[test]
-fn the_names_on_a_board_are_one_size() {
-    let caps = |face: CartFace, blank: &CartFace| {
-        let (_, top, _, bottom) = inked(&face, blank).unwrap();
-        bottom - top
-    };
-    let blank = chip_face(None);
-    assert_eq!(
-        caps(chip_face(Some(Core::Mgba)), &blank),
-        caps(chip_face(Some(Core::Armgba)), &blank),
-        "mGBA and armGBA are printed at different sizes on the GBA board"
-    );
-    let blank = slot_ui::gb_chip_face(None);
-    assert_eq!(
-        caps(slot_ui::gb_chip_face(Some(Core::Mgba)), &blank),
-        caps(slot_ui::gb_chip_face(Some(Core::Armgba)), &blank),
-        "mGBA and armGBA are printed at different sizes on the Game Boy board"
-    );
-}
-
-#[test]
 fn a_game_boy_socket_is_open_in_the_middle_and_wears_its_core_name() {
     let socket = slot_ui::gb_socket_face(Core::Gambatte);
     assert_eq!((socket.w, socket.h), (79, 46));

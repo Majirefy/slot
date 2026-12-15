@@ -241,6 +241,7 @@ fn every_panel_gets_its_own_canvas() {
         ((1280, 960), (640.0, 480.0)),
         ((1440, 1440), (720.0, 720.0)),
         ((2048, 1536), (800.0, 600.0)),
+        ((1280, 720), (864.0, 486.0)),
         ((1920, 1080), (960.0, 540.0)),
         ((1000, 700), (1000.0, 700.0)),
     ] {
@@ -334,4 +335,59 @@ fn the_ds_plus_draws_its_800_by_600_layout_on_the_whole_panel() {
     c.fit((1024, 768));
     c.begin_frame();
     assert_eq!(c.frame_size(), (1024, 768));
+}
+
+#[test]
+fn the_720p_tv_draws_its_864_by_486_canvas() {
+    assert_eq!(slot_gfx::panel_pixels((1280, 720)), (1280, 720));
+    assert_eq!(slot_gfx::drawing_pixels((1280, 720)), (864, 486));
+    let (w, h) = slot_gfx::drawing_pixels((1280, 720));
+    assert_eq!(
+        w as u64 * 720,
+        h as u64 * 1280,
+        "the TV canvas has the panel's shape, so both axes scale alike"
+    );
+    let Some((_g, _s, mut c)) = compositor() else {
+        return;
+    };
+    c.fit((1280, 720));
+    c.begin_frame();
+    assert_eq!(c.frame_size(), (864, 486));
+}
+
+#[test]
+fn the_720p_tv_shows_its_canvas_at_four_thirds_with_black_margins() {
+    assert_eq!(
+        slot_gfx::tv_rect((1280, 720)),
+        Some((64, 36, 1152, 648)),
+        "three canvas pixels are four screen pixels at the integer game sizes"
+    );
+    assert_eq!(slot_gfx::tv_rect((1024, 768)), None);
+    assert_eq!(slot_gfx::tv_rect((720, 480)), None);
+}
+
+#[test]
+fn a_720p_tv_frame_is_shown_at_four_thirds_with_black_margins() {
+    let Some((_g, _s, mut c)) = compositor() else {
+        return;
+    };
+    c.fit((1280, 720));
+    c.begin_frame();
+    c.draw_list(&[Draw::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 864.0,
+        h: 486.0,
+        colour: [1.0, 1.0, 1.0, 1.0],
+    }]);
+    let px = c.read_window((1280, 720));
+    let pixel = |x: usize, y: usize| &px[(y * 1280 + x) * 4..(y * 1280 + x + 1) * 4];
+    assert!(pixel(63, 360)[..3] == [0, 0, 0], "left margin is black");
+    assert!(pixel(64, 360)[..3] == [255, 255, 255], "canvas starts here");
+    assert!(pixel(1215, 360)[..3] == [255, 255, 255], "canvas ends here");
+    assert!(pixel(1216, 360)[..3] == [0, 0, 0], "right margin is black");
+    assert!(pixel(640, 35)[..3] == [0, 0, 0], "top margin is black");
+    assert!(pixel(640, 36)[..3] == [255, 255, 255], "canvas starts here");
+    assert!(pixel(640, 683)[..3] == [255, 255, 255], "canvas ends here");
+    assert!(pixel(640, 684)[..3] == [0, 0, 0], "bottom margin is black");
 }

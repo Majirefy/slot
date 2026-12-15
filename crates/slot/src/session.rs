@@ -701,7 +701,7 @@ impl Session {
                 // gpSP turns down the database's encrypted codes and holds 20 at most. Gambatte's
                 // cheats are not wired up yet.
                 let cheats = match core {
-                    Core::Mgba | Core::Armgba => crate::cheats::load(&root, platform, &stem, &rom),
+                    Core::Mgba | Core::ArqGba => crate::cheats::load(&root, platform, &stem, &rom),
                     Core::Gpsp | Core::Gambatte => Vec::new(),
                     #[cfg(feature = "nds")]
                     Core::Dsperate => Vec::new(),
@@ -842,7 +842,7 @@ fn governor_for(core: Core, platform: Platform, running: bool) -> slot_power::Cp
     use slot_power::CpuGovernor::{Performance, Schedutil};
     match core {
         Core::Mgba if running && platform.hardware() == Platform::Gba => Performance,
-        Core::Mgba | Core::Gpsp | Core::Gambatte | Core::Armgba => Schedutil,
+        Core::Mgba | Core::Gpsp | Core::Gambatte | Core::ArqGba => Schedutil,
         #[cfg(feature = "nds")]
         Core::Dsperate => Schedutil,
     }
@@ -861,10 +861,10 @@ mod governor_tests {
             (Core::Mgba, Platform::Gb, Schedutil),
             (Core::Mgba, Platform::Gbc, Schedutil),
             (Core::Gpsp, Platform::Gba, Schedutil),
-            (Core::Armgba, Platform::Gba, Schedutil),
-            (Core::Armgba, Platform::Gbav, Schedutil),
-            (Core::Armgba, Platform::Gb, Schedutil),
-            (Core::Armgba, Platform::Gbc, Schedutil),
+            (Core::ArqGba, Platform::Gba, Schedutil),
+            (Core::ArqGba, Platform::Gbav, Schedutil),
+            (Core::ArqGba, Platform::Gb, Schedutil),
+            (Core::ArqGba, Platform::Gbc, Schedutil),
         ] {
             assert_eq!(governor_for(core, platform, true), expected);
             assert_eq!(governor_for(core, platform, false), Schedutil);

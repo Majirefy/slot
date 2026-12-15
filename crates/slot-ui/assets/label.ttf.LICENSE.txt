@@ -1,0 +1,18 @@
+Zpix (最像素) by SolidZORO
+https://github.com/SolidZORO/zpix-pixel-font
+
+This project uses Zpix in a personal project, for which the author offers the
+font free of charge. Commercial use requires a paid licence from the author;
+please read the complete terms in the upstream README before redistributing:
+
+  https://github.com/SolidZORO/zpix-pixel-font/blob/main/README.md#license-and-pricing
+
+The upstream terms reproduce, in part:
+
+- Commercial/business product (single product): USD 1000
+- Education product: free
+- Personal product: free
+
+The author also forbids modifying, decompiling, converting, splitting, or
+redistributing the font except as expressly licensed. This file is a notice,
+not the licence itself; the author retains all rights.

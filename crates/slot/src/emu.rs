@@ -733,7 +733,7 @@ impl Worker {
                     self.shared.link_lost.store(true, Ordering::Relaxed);
                 }
                 if matches!(live, Some(Live::Linked)) && (t.peer_ended() || t.is_closed()) {
-                    // The other device is gone. Until the app ends the session, armGBA would
+                    // The other device is gone. Until the app ends the session, arqGBA would
                     // wait out its three-second timeout on every transfer, so its cable comes
                     // out now and the game plays on alone.
                     core.stop_link();

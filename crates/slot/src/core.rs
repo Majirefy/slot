@@ -16,11 +16,12 @@ pub fn dylib_name(core: Core) -> String {
     if core == Core::Dsperate {
         return format!("slot_ds.{}", std::env::consts::DLL_EXTENSION);
     }
-    format!(
-        "{}_libretro.{}",
-        core.as_str(),
-        std::env::consts::DLL_EXTENSION
-    )
+    // arqGBA's CMake target prefixes its option names, and its library name, this way.
+    let stem = match core {
+        Core::ArqGba => "arq_gba",
+        _ => core.as_str(),
+    };
+    format!("{}_libretro.{}", stem, std::env::consts::DLL_EXTENSION)
 }
 
 fn candidates(root: &Path, core: Core) -> Vec<PathBuf> {
@@ -228,10 +229,10 @@ pub fn colour_option(
                 "GBC only"
             },
         )),
-        Core::Armgba => Some((
+        Core::ArqGba => Some((
             match platform.hardware() {
-                Platform::Gb | Platform::Gbc => "armgba_gb_color_correction",
-                _ => "armgba_color_correction",
+                Platform::Gb | Platform::Gbc => "arq_gba_gb_color_correction",
+                _ => "arq_gba_color_correction",
             },
             if on { "enabled" } else { "disabled" },
         )),
@@ -258,7 +259,7 @@ pub fn apply_game_boy_player(
 pub fn sunlight_option(which: Core) -> Option<&'static str> {
     match which {
         Core::Mgba => Some("mgba_solar_sensor_level"),
-        Core::Armgba => Some("armgba_solar_sensor"),
+        Core::ArqGba => Some("arq_gba_solar_sensor"),
         Core::Gpsp | Core::Gambatte => None,
         #[cfg(feature = "nds")]
         Core::Dsperate => None,
@@ -277,7 +278,7 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
         Core::Gpsp => ("gpsp_frame_mixing", "disabled"),
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         // The switch over all its LCD effects: LCD Scale, under it too, would resize the picture.
-        Core::Armgba => ("armgba_lcd_effects", "disabled"),
+        Core::ArqGba => ("arq_gba_lcd_effects", "disabled"),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
     }
@@ -298,11 +299,11 @@ pub fn apply_link_options(core: &mut LibretroCore, which: Core, player: u8) {
 }
 
 /// Whether the core's link waits inside a frame for the other device, so its packets must cross
-/// as it sends and polls them. armGBA's cable does, for every transfer; gpSP's link and mGBA's
+/// as it sends and polls them. arqGBA's cable does, for every transfer; gpSP's link and mGBA's
 /// cable trade their packets between frames.
 pub fn links_live(which: Core) -> bool {
     match which {
-        Core::Armgba => true,
+        Core::ArqGba => true,
         Core::Mgba | Core::Gpsp | Core::Gambatte => false,
         #[cfg(feature = "nds")]
         Core::Dsperate => false,
@@ -317,7 +318,7 @@ pub fn palette_options(which: Core, colors: GbColors) -> Vec<(&'static str, &'st
         ],
         (Core::Gambatte, GbColors::Auto) => vec![("gambatte_gb_colorization", "GBC")],
         (Core::Mgba, _) => vec![("mgba_gb_colors", colors.core_name())],
-        (Core::Gpsp | Core::Armgba, _) => Vec::new(),
+        (Core::Gpsp | Core::ArqGba, _) => Vec::new(),
         #[cfg(feature = "nds")]
         (Core::Dsperate, _) => Vec::new(),
     }
@@ -333,9 +334,9 @@ fn init_options(core: Core) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// armGBA's options for a game. `firmware` says whether the card holds the console's own BIOS or
-/// boot ROM, which armGBA would otherwise replace with its own and its own start-up animation.
-pub fn armgba_options(
+/// arqGBA's options for a game. `firmware` says whether the card holds the console's own BIOS or
+/// boot ROM, which arqGBA would otherwise replace with its own and its own start-up animation.
+pub fn arqgba_options(
     platform: Platform,
     firmware: bool,
     colour: bool,
@@ -343,28 +344,28 @@ pub fn armgba_options(
     let game_boy = matches!(platform.hardware(), Platform::Gb | Platform::Gbc);
     let start = match game_boy {
         true => (
-            "armgba_gb_boot_rom",
+            "arq_gba_gb_boot_rom",
             if firmware { "enabled" } else { "disabled" },
         ),
         false => (
-            "armgba_skip_bios",
+            "arq_gba_skip_bios",
             if firmware { "disabled" } else { "enabled" },
         ),
     };
     let mut options = vec![
-        ("armgba_frame_skip", "auto"),
-        ("armgba_clock_source", "real"),
+        ("arq_gba_frame_skip", "auto"),
+        ("arq_gba_clock_source", "real"),
         // slot reports L, R and Start, so L + R + Start held would restart the game under it.
-        ("armgba_restart_buttons", "off"),
+        ("arq_gba_restart_buttons", "off"),
         start,
     ];
-    options.extend(colour_option(Core::Armgba, platform, colour));
+    options.extend(colour_option(Core::ArqGba, platform, colour));
     if !game_boy {
         // Separate offers the cable from the moment the game loads, so a link needs no reload;
         // until a session starts the console has nothing on its port, as with Link Mode Off.
         options.extend([
-            ("armgba_link_mode", "separate"),
-            ("armgba_link_port", "cable"),
+            ("arq_gba_link_mode", "separate"),
+            ("arq_gba_link_port", "cable"),
         ]);
     }
     options
@@ -419,8 +420,8 @@ pub fn apply_core_options(
                 core.set_option(key, value);
             }
         }
-        Core::Armgba => {
-            for (key, value) in armgba_options(platform, firmware, colour) {
+        Core::ArqGba => {
+            for (key, value) in arqgba_options(platform, firmware, colour) {
                 core.set_option(key, value);
             }
         }
@@ -435,6 +436,14 @@ mod tests {
     use std::sync::Mutex;
 
     static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn arqgbas_library_has_the_name_its_cmake_target_builds() {
+        assert_eq!(
+            dylib_name(Core::ArqGba),
+            format!("arq_gba_libretro.{}", std::env::consts::DLL_EXTENSION)
+        );
+    }
 
     #[test]
     fn palette_options_are_spelled_per_core() {
@@ -458,7 +467,7 @@ mod tests {
             palette_options(Core::Gambatte, GbColors::Auto),
             vec![("gambatte_gb_colorization", "GBC")]
         );
-        assert_eq!(palette_options(Core::Armgba, GbColors::Palette(p)), vec![]);
+        assert_eq!(palette_options(Core::ArqGba, GbColors::Palette(p)), vec![]);
     }
 
     #[test]
@@ -489,8 +498,8 @@ mod tests {
         );
         assert_eq!(blending_off(Core::Gpsp), ("gpsp_frame_mixing", "disabled"));
         assert_eq!(
-            blending_off(Core::Armgba),
-            ("armgba_lcd_effects", "disabled")
+            blending_off(Core::ArqGba),
+            ("arq_gba_lcd_effects", "disabled")
         );
     }
 
@@ -513,16 +522,16 @@ mod tests {
             Some(("gpsp_color_correction", "disabled"))
         );
         assert_eq!(
-            colour_option(Core::Armgba, Platform::Gbav, true),
-            Some(("armgba_color_correction", "enabled"))
+            colour_option(Core::ArqGba, Platform::Gbav, true),
+            Some(("arq_gba_color_correction", "enabled"))
         );
         assert_eq!(
-            colour_option(Core::Armgba, Platform::Gb, true),
-            Some(("armgba_gb_color_correction", "enabled"))
+            colour_option(Core::ArqGba, Platform::Gb, true),
+            Some(("arq_gba_gb_color_correction", "enabled"))
         );
         assert_eq!(
-            colour_option(Core::Armgba, Platform::Gbc, false),
-            Some(("armgba_gb_color_correction", "disabled"))
+            colour_option(Core::ArqGba, Platform::Gbc, false),
+            Some(("arq_gba_gb_color_correction", "disabled"))
         );
     }
 

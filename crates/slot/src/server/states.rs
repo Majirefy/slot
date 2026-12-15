@@ -11,7 +11,7 @@ use super::{Reply, Request};
 const RESUME: &str = "resume";
 
 fn core_for(name: &str) -> Option<Core> {
-    Core::ALL.into_iter().find(|c| c.as_str() == name)
+    Core::parse(name)
 }
 
 fn ring_for(root: &Path, cart: &Cart, core: Core) -> Result<StateRing, Refused> {

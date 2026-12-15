@@ -11,20 +11,20 @@ pub enum Core {
     Mgba,
     Gpsp,
     Gambatte,
-    Armgba,
+    ArqGba,
     #[cfg(feature = "nds")]
     Dsperate,
 }
 
 impl Core {
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Core; 4] = [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::Armgba];
+    pub const ALL: [Core; 4] = [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::ArqGba];
     #[cfg(feature = "nds")]
     pub const ALL: [Core; 5] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Gambatte,
-        Core::Armgba,
+        Core::ArqGba,
         Core::Dsperate,
     ];
 
@@ -33,7 +33,7 @@ impl Core {
             Core::Mgba => "mgba",
             Core::Gpsp => "gpsp",
             Core::Gambatte => "gambatte",
-            Core::Armgba => "armgba",
+            Core::ArqGba => "arqgba",
             #[cfg(feature = "nds")]
             Core::Dsperate => "dsperate",
         }
@@ -48,7 +48,7 @@ impl Core {
             Core::Mgba => "mGBA",
             Core::Gpsp => "gpSP",
             Core::Gambatte => "Gambatte",
-            Core::Armgba => "armGBA",
+            Core::ArqGba => "arqGBA",
             #[cfg(feature = "nds")]
             Core::Dsperate => "DSperate",
         }
@@ -59,7 +59,8 @@ impl Core {
             "mgba" => Some(Core::Mgba),
             "gpsp" => Some(Core::Gpsp),
             "gambatte" => Some(Core::Gambatte),
-            "armgba" => Some(Core::Armgba),
+            // A card may still hold a choice saved before arqGBA's rename.
+            "arqgba" | "armgba" => Some(Core::ArqGba),
             #[cfg(feature = "nds")]
             "dsperate" => Some(Core::Dsperate),
             _ => None,
@@ -70,7 +71,7 @@ impl Core {
         match self {
             #[cfg(feature = "nds")]
             _ if platform == Platform::Nds => self == Core::Dsperate,
-            Core::Mgba | Core::Armgba => true,
+            Core::Mgba | Core::ArqGba => true,
             Core::Gpsp => platform.hardware() == Platform::Gba,
             Core::Gambatte => matches!(platform, Platform::Gb | Platform::Gbc),
             #[cfg(feature = "nds")]
@@ -81,8 +82,8 @@ impl Core {
     /// The cores the picker offers for a platform's games, left to right.
     pub fn row(platform: Platform) -> &'static [Core] {
         match platform {
-            Platform::Gba | Platform::Gbav => &[Core::Mgba, Core::Armgba, Core::Gpsp],
-            Platform::Gb | Platform::Gbc => &[Core::Mgba, Core::Armgba, Core::Gambatte],
+            Platform::Gba | Platform::Gbav => &[Core::Mgba, Core::ArqGba, Core::Gpsp],
+            Platform::Gb | Platform::Gbc => &[Core::Mgba, Core::ArqGba, Core::Gambatte],
             #[cfg(feature = "nds")]
             Platform::Nds => &[Core::Dsperate],
         }
@@ -105,7 +106,7 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
         .and_then(Core::parse)
         .filter(|core| core.runs(platform))
         .unwrap_or_else(|| match platform {
-            Platform::Gba => Core::Armgba,
+            Platform::Gba => Core::ArqGba,
             Platform::Gbav => Core::Mgba,
             Platform::Gb | Platform::Gbc if gb_core.runs(platform) => gb_core,
             Platform::Gb | Platform::Gbc => Core::Mgba,

@@ -7,9 +7,17 @@ pub fn present_usb_card() -> Option<u32> {
         .and_then(usb_card)
 }
 
-pub fn devices(usb: Option<u32>, fallback: &[&str]) -> Vec<String> {
-    match usb {
-        Some(n) => vec![format!("plughw:{n},0")],
-        None => fallback.iter().map(|d| d.to_string()).collect(),
+const HDMI_DEVICES: [&str; 2] = ["plughw:CARD=ahubhdmi,DEV=0", "hw:CARD=ahubhdmi,DEV=0"];
+
+pub fn devices(usb: Option<u32>, hdmi: bool, fallback: &[&str]) -> Vec<String> {
+    if let Some(n) = usb {
+        return vec![format!("plughw:{n},0")];
     }
+    let mut names: Vec<String> = if hdmi {
+        HDMI_DEVICES.iter().map(|d| d.to_string()).collect()
+    } else {
+        Vec::new()
+    };
+    names.extend(fallback.iter().map(|d| d.to_string()));
+    names
 }

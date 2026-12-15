@@ -478,12 +478,29 @@ fn device_xruns_are_counted_until_the_faults_clear() {
 #[test]
 fn a_usb_dac_replaces_the_onboard_codec() {
     assert_eq!(
-        slot::audio::devices(Some(1), &["plug:default"]),
+        slot::audio::devices(Some(1), false, &["plug:default"]),
         ["plughw:1,0"]
     );
     assert_eq!(
-        slot::audio::devices(None, &["plug:default", "hw:0,0"]),
+        slot::audio::devices(None, false, &["plug:default", "hw:0,0"]),
         ["plug:default", "hw:0,0"]
+    );
+}
+
+#[test]
+fn hdmi_audio_is_tried_before_the_onboard_codec() {
+    assert_eq!(
+        slot::audio::devices(None, true, &["plug:default", "hw:0,0"]),
+        [
+            "plughw:CARD=ahubhdmi,DEV=0",
+            "hw:CARD=ahubhdmi,DEV=0",
+            "plug:default",
+            "hw:0,0",
+        ]
+    );
+    assert_eq!(
+        slot::audio::devices(Some(1), true, &["plug:default"]),
+        ["plughw:1,0"]
     );
 }
 
@@ -491,7 +508,10 @@ fn a_usb_dac_replaces_the_onboard_codec() {
 fn the_output_goes_to_the_music_even_with_headphones_in() {
     let r = Ring::new(8);
     assert!(r.lets_go(false), "quiet, on the speaker");
-    assert!(!r.lets_go(true), "headphones keep it open against their buzz");
+    assert!(
+        !r.lets_go(true),
+        "headphones keep it open against their buzz"
+    );
     r.set_yielded(true);
     assert!(r.lets_go(true), "the music has the codec");
     assert!(r.lets_go(false));

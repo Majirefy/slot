@@ -533,6 +533,12 @@ impl Compositor {
             gl::BindTexture(gl::TEXTURE_2D, self.tex);
         }
         if self.native() {
+            if let Some((x, y, w, h)) = crate::layout::tv_rect(window) {
+                let canvas = Canvas::of(window);
+                let dx = (self.shake * w as f32 / canvas.w).round() as i32;
+                self.blit_part(x + dx, y, w, h, [0.0, 0.0, 1.0, 1.0]);
+                return;
+            }
             let canvas = Canvas::of(window);
             let dx = (self.shake * window.0 as f32 / canvas.w).round() as i32;
             self.blit_part(
@@ -600,7 +606,7 @@ fn frame_size_for(window: (u32, u32)) -> (u32, u32) {
     if !crate::layout::fills(window) {
         return canvas_size(window);
     }
-    crate::layout::panel_pixels(window)
+    crate::layout::drawing_pixels(window)
 }
 
 pub fn canvas_size(window: (u32, u32)) -> (u32, u32) {

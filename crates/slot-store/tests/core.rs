@@ -18,7 +18,7 @@ fn root_with(ini: Option<&str>) -> tempfile::TempDir {
 fn absent_file_means_everything_defaults() {
     let d = root_with(None);
     assert!(read_selected_cores(d.path()).is_empty());
-    assert_eq!(core_for(d.path(), "Emerald"), Core::Armgba);
+    assert_eq!(core_for(d.path(), "Emerald"), Core::ArqGba);
 }
 
 #[test]
@@ -31,9 +31,16 @@ fn a_listed_stem_gets_its_core() {
 }
 
 #[test]
-fn an_unlisted_stem_defaults_to_armgba() {
+fn a_core_choice_saved_before_armgba_was_renamed_still_names_arqgba() {
+    let d = root_with(Some("Emerald = armgba\n"));
+    assert_eq!(core_for(d.path(), "Emerald"), Core::ArqGba);
+    assert_eq!(Core::parse("armGBA"), Some(Core::ArqGba));
+}
+
+#[test]
+fn an_unlisted_stem_defaults_to_arqgba() {
     let d = root_with(Some("Emerald = gpsp\n"));
-    assert_eq!(core_for(d.path(), "Metroid Fusion"), Core::Armgba);
+    assert_eq!(core_for(d.path(), "Metroid Fusion"), Core::ArqGba);
 }
 
 #[test]
@@ -60,7 +67,7 @@ fn malformed_lines_are_ignored_rather_than_fatal() {
         None,
         "an unknown core name must not be stored"
     );
-    assert_eq!(core_for(d.path(), "Emerald"), Core::Armgba);
+    assert_eq!(core_for(d.path(), "Emerald"), Core::ArqGba);
     assert_eq!(map.len(), 1, "only the one good line should survive");
 }
 
@@ -75,7 +82,7 @@ fn the_last_line_for_a_cart_wins_even_when_it_is_the_typo() {
     let d = root_with(Some("Emerald = gpsp\nEmerald = notacore\n"));
     assert_eq!(
         core_for(d.path(), "Emerald"),
-        Core::Armgba,
+        Core::ArqGba,
         "a line the later one superseded is still in force"
     );
     assert_eq!(
@@ -176,11 +183,11 @@ fn an_unlisted_gb_stem_takes_the_card_default() {
 }
 
 #[test]
-fn an_unlisted_gba_stem_runs_armgba_and_a_gba_video_stays_mgba() {
+fn an_unlisted_gba_stem_runs_arqgba_and_a_gba_video_stays_mgba() {
     let d = tempdir().unwrap();
     assert_eq!(
         core_for_platform(d.path(), "Emerald", Platform::Gba, Core::Gambatte),
-        Core::Armgba
+        Core::ArqGba
     );
     assert_eq!(
         core_for_platform(d.path(), "Emerald", Platform::Gbav, Core::Gambatte),
@@ -190,11 +197,11 @@ fn an_unlisted_gba_stem_runs_armgba_and_a_gba_video_stays_mgba() {
 
 #[test]
 fn a_gba_stem_listed_mgba_keeps_mgba() {
-    let d = root_with(Some("GBA/Emerald = mgba\nGBAV/Pokemon Video = armgba\n"));
+    let d = root_with(Some("GBA/Emerald = mgba\nGBAV/Pokemon Video = arqgba\n"));
     assert_eq!(core_for(d.path(), "Emerald"), Core::Mgba);
     assert_eq!(
         core_for_platform(d.path(), "Pokemon Video", Platform::Gbav, Core::Gambatte),
-        Core::Armgba
+        Core::ArqGba
     );
 }
 
@@ -236,29 +243,29 @@ fn gambatte_round_trips() {
 }
 
 #[test]
-fn armgba_round_trips_and_runs_every_game_boy_and_advance_game() {
+fn arqgba_round_trips_and_runs_every_game_boy_and_advance_game() {
     let d = root_with(None);
-    write_selected_core(d.path(), Platform::Gba, "Emerald", Core::Armgba).unwrap();
+    write_selected_core(d.path(), Platform::Gba, "Emerald", Core::ArqGba).unwrap();
     assert_eq!(
         read_selected_cores(d.path()).get("GBA/Emerald"),
-        Some(&Core::Armgba)
+        Some(&Core::ArqGba)
     );
     assert_eq!(
         core_for_platform(d.path(), "Emerald", Platform::Gba, Core::Gambatte),
-        Core::Armgba
+        Core::ArqGba
     );
-    assert_eq!(Core::parse("armGBA"), Some(Core::Armgba));
-    assert_eq!(Core::Armgba.as_str(), "armgba");
-    assert_eq!(Core::Armgba.text(), "armGBA");
+    assert_eq!(Core::parse("arqGBA"), Some(Core::ArqGba));
+    assert_eq!(Core::ArqGba.as_str(), "arqgba");
+    assert_eq!(Core::ArqGba.text(), "arqGBA");
     for platform in [Platform::Gba, Platform::Gbav, Platform::Gb, Platform::Gbc] {
-        assert!(Core::Armgba.runs(platform), "{platform:?}");
+        assert!(Core::ArqGba.runs(platform), "{platform:?}");
     }
 }
 
 #[test]
 fn rows_by_platform() {
-    let gba = [Core::Mgba, Core::Armgba, Core::Gpsp];
-    let gb = [Core::Mgba, Core::Armgba, Core::Gambatte];
+    let gba = [Core::Mgba, Core::ArqGba, Core::Gpsp];
+    let gb = [Core::Mgba, Core::ArqGba, Core::Gambatte];
     assert_eq!(Core::row(Platform::Gba), gba);
     assert_eq!(Core::row(Platform::Gbav), gba);
     assert_eq!(Core::row(Platform::Gb), gb);
@@ -339,7 +346,7 @@ fn writing_a_core_moves_a_line_without_a_system_onto_one_with() {
 fn the_core_list_has_four_entries() {
     assert_eq!(
         Core::ALL,
-        [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::Armgba]
+        [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::ArqGba]
     );
 }
 

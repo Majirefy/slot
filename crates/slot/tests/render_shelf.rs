@@ -176,7 +176,7 @@ fn start_opens_the_picker_on_a_game_boy_cart() {
             common::tmp_root_with_carts(&["Emerald", "Zzz"]),
             common::tmp_root_with_carts(&["Emerald", "Zzz"]),
             "gba",
-            Core::Armgba,
+            Core::ArqGba,
         ),
     ] {
         let mut pressed = shelf(&d, &mut c);
@@ -297,7 +297,7 @@ fn render_core_picker_gb() {
             let name = format!("picker3-{shell}-{}", panel.0);
             assert_eq!(app.core_picker_chip().unwrap().seated, Some(Core::Gambatte));
             let mut seen = vec![shot(&app, &mut c, &format!("{name}-gambatte"))];
-            for core in [Core::Armgba, Core::Mgba] {
+            for core in [Core::ArqGba, Core::Mgba] {
                 app.apply(Action::GbaDown(Btn::Left));
                 let_it_hop(&mut app);
                 assert_eq!(
@@ -336,10 +336,10 @@ fn render_core_picker_gba() {
         let name = format!("picker3-gba-{}", panel.0);
         assert_eq!(
             landed(&app),
-            Some(Core::Armgba),
-            "a GBA cart opened off armGBA"
+            Some(Core::ArqGba),
+            "a GBA cart opened off arqGBA"
         );
-        let mut seen = vec![shot(&app, &mut c, &format!("{name}-armgba"))];
+        let mut seen = vec![shot(&app, &mut c, &format!("{name}-arqgba"))];
         for (presses, core) in [
             (&[Btn::Left][..], Core::Mgba),
             (&[Btn::Right, Btn::Right][..], Core::Gpsp),
@@ -364,8 +364,8 @@ fn render_core_picker_gba() {
     let mut app = shelf_in(&d, &mut c, Appearance::Light);
     app.set_panel((720, 480));
     open(&mut app);
-    assert_eq!(landed(&app), Some(Core::Armgba));
-    shot(&app, &mut c, "picker3-gba-light-720-armgba");
+    assert_eq!(landed(&app), Some(Core::ArqGba));
+    shot(&app, &mut c, "picker3-gba-light-720-arqgba");
 }
 
 #[test]

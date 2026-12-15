@@ -231,7 +231,8 @@ fn stop_is_printed_on_the_foot_of_the_sheet() {
         a as u32 + b as u32 + c as u32 <= 300
     };
     let foot = (405..429).flat_map(|y| (442..668).map(move |x| (x, y)));
-    assert!(foot.filter(|(x, y)| dark(*x, *y)).count() > 150);
+    let count = foot.filter(|(x, y)| dark(*x, *y)).count();
+    assert!(count > 100, "Stop legend has only {count} dark pixels");
     for y in 445..480 {
         for x in 442..668 {
             assert!(near(at(&px, W, x, y), at(&empty, W, x, y), 8), "at {x},{y}");

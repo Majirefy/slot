@@ -1,5 +1,5 @@
-//! armGBA's link cable between two devices, each a whole slot session in its own process on the
-//! real armGBA core, with slot's own transport between them over loopback sockets. A shim on the
+//! arqGBA's link cable between two devices, each a whole slot session in its own process on the
+//! real arqGBA core, with slot's own transport between them over loopback sockets. A shim on the
 //! socket can delay the bytes as a radio would. Everything here is a simulation on one machine.
 //!
 //! The parent test spawns this test binary again as each device: `device` serves commands on
@@ -28,7 +28,7 @@ use slot::session::Session;
 use slot_input::{Btn, Millis, RawEvent};
 use slot_store::{write_slot_state, Core, Platform, SlotState};
 
-const DEVICE: &str = "SLOT_ARMGBA_DEVICE";
+const DEVICE: &str = "SLOT_ARQGBA_DEVICE";
 
 fn vendored(core: Core) -> Option<PathBuf> {
     let path = common::repo_root()
@@ -37,10 +37,10 @@ fn vendored(core: Core) -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
-fn armgba() -> bool {
-    let here = vendored(Core::Armgba).is_some();
+fn arqgba() -> bool {
+    let here = vendored(Core::ArqGba).is_some();
     if !here {
-        eprintln!("no armGBA core on this host, skipping");
+        eprintln!("no arqGBA core on this host, skipping");
     }
     here
 }
@@ -738,7 +738,7 @@ struct Device {
 
 impl Device {
     fn spawn(name: &str) -> Device {
-        let log = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("armgba-{name}.log"));
+        let log = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("arqgba-{name}.log"));
         let mut child = Command::new(std::env::current_exe().expect("this test binary"))
             .args(["--exact", "device", "--nocapture", "--test-threads=1"])
             .env(DEVICE, name)
@@ -988,8 +988,8 @@ fn carry(mut from: TcpStream, mut to: TcpStream, net: Arc<Mutex<Net>>, seed: u64
 
 /// A host and a joiner on these games, linked through a shim, both live.
 fn linked_pair(host_rom: &Path, joiner_rom: &Path) -> (Device, Device, Shim) {
-    let mut host = Device::booted("host", "armgba", host_rom);
-    let mut joiner = Device::booted("joiner", "armgba", joiner_rom);
+    let mut host = Device::booted("host", "arqgba", host_rom);
+    let mut joiner = Device::booted("joiner", "arqgba", joiner_rom);
     let port = common::free_port();
     let shim = Shim::to(port);
     host.ask(&format!("link host {port}"));
@@ -1034,9 +1034,9 @@ fn words(each: impl Fn(u16) -> String) -> Vec<String> {
 }
 
 #[test]
-fn two_armgba_consoles_trade_multiplayer_words_through_slots_link() {
+fn two_arqgba_consoles_trade_multiplayer_words_through_slots_link() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     let game = rom("multiplayer-8", "SLOT MULTI", multiplayer(1, 8));
@@ -1113,7 +1113,7 @@ fn normal_mode_pair(width: Width, master_hosts: bool) -> (Vec<String>, Vec<Strin
 #[test]
 fn normal_mode_32_bit_crosses_whichever_device_clocks_it() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     for master_hosts in [true, false] {
@@ -1135,7 +1135,7 @@ fn normal_mode_32_bit_crosses_whichever_device_clocks_it() {
 #[test]
 fn normal_mode_8_bit_crosses_between_devices() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     let (master, slave) = normal_mode_pair(Width::Byte, true);
@@ -1215,7 +1215,7 @@ fn lossy(net: Net, loss: f64) -> Net {
 #[test]
 fn the_cable_keeps_every_word_in_turn_as_the_network_slows_and_breaks_past_three_seconds() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     let game = rom("multiplayer", "SLOT MULTI", multiplayer(1, 0));
@@ -1265,7 +1265,7 @@ fn the_cable_keeps_every_word_in_turn_as_the_network_slows_and_breaks_past_three
     let broken = &row("1600 ms").host;
     assert!(
         broken.num("new_errors") > 0,
-        "a reply later than armGBA's three seconds still arrived in time: {broken:?}"
+        "a reply later than arqGBA's three seconds still arrived in time: {broken:?}"
     );
 
     drop((host, joiner, shim));
@@ -1302,7 +1302,7 @@ fn the_cable_keeps_every_word_in_turn_as_the_network_slows_and_breaks_past_three
 #[test]
 fn back_to_back_transfers_keep_both_games_running_over_a_20_ms_link() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     let burst = rom("multiplayer-burst", "SLOT MULTI", multiplayer(255, 0));
@@ -1323,7 +1323,7 @@ fn back_to_back_transfers_keep_both_games_running_over_a_20_ms_link() {
 #[test]
 fn a_session_outlives_its_peer_leaving_cleanly_or_not_and_links_again() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     let game = rom("multiplayer", "SLOT MULTI", multiplayer(1, 0));
@@ -1392,7 +1392,7 @@ fn a_session_outlives_its_peer_leaving_cleanly_or_not_and_links_again() {
         gone.num("frozen"), gone.num("stall"), per_second(&alone, "frames"));
     assert!(
         gone.num("frozen") < 3500,
-        "the host stalled longer than armGBA's three-second reply timeout: {gone:?}"
+        "the host stalled longer than arqGBA's three-second reply timeout: {gone:?}"
     );
     assert_eq!(after.text("toast"), "None", "{after:?}");
     assert!(
@@ -1402,7 +1402,7 @@ fn a_session_outlives_its_peer_leaving_cleanly_or_not_and_links_again() {
     assert_eq!(alone.num("transfers"), 0, "{alone:?}");
     drop(shim);
 
-    let mut newcomer = Device::booted("newcomer", "armgba", &game);
+    let mut newcomer = Device::booted("newcomer", "arqgba", &game);
     let port = common::free_port();
     host.ask(&format!("link host {port}"));
     newcomer.ask(&format!("link join {port}"));
@@ -1428,7 +1428,7 @@ fn save_of(d: &mut Device) -> String {
 #[test]
 fn two_different_games_link_like_a_cable_and_neither_hangs_or_touches_a_save() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     let ours = rom("multiplayer", "SLOT MULTI", multiplayer(1, 0));
@@ -1446,8 +1446,8 @@ fn two_different_games_link_like_a_cable_and_neither_hangs_or_touches_a_save() {
 
     let plain = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plain.gba");
     std::fs::write(&plain, common::gba_rom()).expect("write rom");
-    let mut host = Device::booted("host", "armgba", &ours);
-    let mut joiner = Device::booted("joiner", "armgba", &plain);
+    let mut host = Device::booted("host", "arqgba", &ours);
+    let mut joiner = Device::booted("joiner", "arqgba", &plain);
     let saves = (save_of(&mut host), save_of(&mut joiner));
     let port = common::free_port();
     host.ask(&format!("link host {port}"));
@@ -1476,13 +1476,13 @@ fn two_different_games_link_like_a_cable_and_neither_hangs_or_touches_a_save() {
 }
 
 #[test]
-fn a_live_armgba_session_withholds_fast_forward_rewind_and_state_loads_and_keeps_its_save() {
+fn a_live_arqgba_session_withholds_fast_forward_rewind_and_state_loads_and_keeps_its_save() {
     let _g = common::core_lock();
-    if !armgba() {
+    if !arqgba() {
         return;
     }
     let game = rom("multiplayer", "SLOT MULTI", multiplayer(1, 0));
-    let mut host = Device::booted("host", "armgba", &game);
+    let mut host = Device::booted("host", "arqgba", &game);
     let before = host.status();
     assert!(
         before.on("rewind") && before.on("ff") && before.on("load"),
@@ -1493,7 +1493,7 @@ fn a_live_armgba_session_withholds_fast_forward_rewind_and_state_loads_and_keeps
         save.starts_with("len=32768 head=[5a, a5"),
         "the game's save: {save}"
     );
-    let mut joiner = Device::booted("joiner", "armgba", &game);
+    let mut joiner = Device::booted("joiner", "arqgba", &game);
     let port = common::free_port();
     host.ask(&format!("link host {port}"));
     joiner.ask(&format!("link join {port}"));

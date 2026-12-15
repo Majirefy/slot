@@ -165,8 +165,8 @@ fn hosting_advertises_once_the_hotspot_is_up() {
 }
 
 #[test]
-fn hosting_on_armgba_advertises_armgba_and_its_cable() {
-    let (mut app, _d, ble, _roles) = playing_cart_on(Core::Armgba, |d| {
+fn hosting_on_arqgba_advertises_arqgba_and_its_cable() {
+    let (mut app, _d, ble, _roles) = playing_cart_on(Core::ArqGba, |d| {
         common::write_retail_header(d, "Emerald", "POKEMON EMER", "BPEE")
     });
     host(&mut app, &ble);
@@ -174,11 +174,11 @@ fn hosting_on_armgba_advertises_armgba_and_its_cable() {
         unreachable!();
     };
     let advert = decode(&advert).expect("the advert does not decode");
-    assert_eq!(advert.core, Core::Armgba);
+    assert_eq!(advert.core, Core::ArqGba);
     assert_eq!(
         advert.kind,
         slot::link_kind::LinkKind::Cable,
-        "armGBA advertised a link it has no adapter for"
+        "arqGBA advertised a link it has no adapter for"
     );
     cancel(&mut app);
 }
@@ -210,25 +210,25 @@ fn join_listens_then_joins_the_matching_host() {
 }
 
 #[test]
-fn an_armgba_joiner_joins_an_armgba_host_without_reloading() {
-    let (mut app, d, ble, roles) = playing_on(Core::Armgba);
+fn an_arqgba_joiner_joins_an_arqgba_host_without_reloading() {
+    let (mut app, d, ble, roles) = playing_on(Core::ArqGba);
     join(&mut app);
     assert!(waiting(&app), "Join did not wait: {:?}", app.game_menu());
     let mut heard = common::heard_host(&d, "Emerald", 7, AP, -60);
-    heard.advert.core = Core::Armgba;
+    heard.advert.core = Core::ArqGba;
     ble.hear(heard);
     assert!(
         pump(&mut app, |_| !roles.lock().unwrap().is_empty()),
-        "the armGBA host was never joined"
+        "the arqGBA host was never joined"
     );
     assert_eq!(*roles.lock().unwrap(), vec![RadioRole::Join(AP)]);
-    assert_eq!(app.take_link_reload(), None, "armGBA reloaded its own game");
+    assert_eq!(app.take_link_reload(), None, "arqGBA reloaded its own game");
     cancel(&mut app);
 }
 
 #[test]
-fn an_armgba_joiner_reloads_on_a_gpsp_hosts_core_before_joining() {
-    let (mut app, d, ble, roles) = playing_on(Core::Armgba);
+fn an_arqgba_joiner_reloads_on_a_gpsp_hosts_core_before_joining() {
+    let (mut app, d, ble, roles) = playing_on(Core::ArqGba);
     join(&mut app);
     ble.hear(common::heard_host(&d, "Emerald", 7, AP, -60));
     assert!(
@@ -241,7 +241,7 @@ fn an_armgba_joiner_reloads_on_a_gpsp_hosts_core_before_joining() {
     );
     assert!(
         roles.lock().unwrap().is_empty(),
-        "armGBA joined a gpSP host without switching"
+        "arqGBA joined a gpSP host without switching"
     );
 }
 
@@ -797,12 +797,12 @@ fn accepting_switches_to_the_hosts_core() {
 }
 
 #[test]
-fn accepting_switches_to_and_from_armgba() {
+fn accepting_switches_to_and_from_arqgba() {
     for (own, host) in [
-        (Core::Gpsp, Core::Armgba),
-        (Core::Mgba, Core::Armgba),
-        (Core::Armgba, Core::Mgba),
-        (Core::Armgba, Core::Gpsp),
+        (Core::Gpsp, Core::ArqGba),
+        (Core::Mgba, Core::ArqGba),
+        (Core::ArqGba, Core::Mgba),
+        (Core::ArqGba, Core::Gpsp),
     ] {
         let mut kid = emerald_on(own, Far::Waits);
         kid.card_for(emerald_from(host));
@@ -873,18 +873,18 @@ fn accepting_from_the_shelf_starts_the_game() {
 }
 
 #[test]
-fn an_armgba_host_invites_a_kid_on_the_shelf() {
+fn an_arqgba_host_invites_a_kid_on_the_shelf() {
     let d = common::tmp_root_with_carts(&["Emerald", "Zzz"]);
     common::write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
     let mut kid = kid_session(
         d,
         kid_slot(slot_store::KidMode::Shelves, None),
-        (Platform::Gba, Core::Armgba, "Emerald"),
+        (Platform::Gba, Core::ArqGba, "Emerald"),
         Far::Waits,
     );
-    kid.card_for(emerald_from(Core::Armgba));
+    kid.card_for(emerald_from(Core::ArqGba));
     kid.press(Btn::A);
-    kid.ready_on(Core::Armgba);
+    kid.ready_on(Core::ArqGba);
     kid.until("the join never started", |k| !k.joined().is_empty());
     assert_eq!(kid.joined(), vec![RadioRole::Join(AP)]);
 }
@@ -1326,11 +1326,11 @@ fn a_gpsp_switch_comes_back_from_the_in_game_save() {
 }
 
 #[test]
-fn an_armgba_switch_comes_back_from_the_in_game_save() {
+fn an_arqgba_switch_comes_back_from_the_in_game_save() {
     for (own, link) in [
-        (Core::Mgba, Core::Armgba),
-        (Core::Gpsp, Core::Armgba),
-        (Core::Armgba, Core::Gpsp),
+        (Core::Mgba, Core::ArqGba),
+        (Core::Gpsp, Core::ArqGba),
+        (Core::ArqGba, Core::Gpsp),
     ] {
         switch_comes_back_from_the_in_game_save(own, link);
     }

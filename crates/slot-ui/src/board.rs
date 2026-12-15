@@ -592,3 +592,20 @@ fn name_at(name: &str, px: f32) -> Option<text::Layout> {
         tracking: text::tracking_for(px),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_name_in_a_board_row_uses_the_same_chosen_size() {
+        for core in Core::ALL {
+            if Core::row(Platform::Gba).contains(&core) {
+                assert_eq!(gba_px(Core::Mgba), gba_px(core));
+            }
+            if Core::row(Platform::Gb).contains(&core) {
+                assert_eq!(gb_px(Core::Mgba), gb_px(core));
+            }
+        }
+    }
+}

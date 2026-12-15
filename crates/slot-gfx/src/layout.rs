@@ -15,11 +15,35 @@ pub fn canvas_scale(panel: (u32, u32)) -> u32 {
         .unwrap_or(1)
 }
 
-const LAYOUTS: [((u32, u32), (u32, u32)); 1] = [((1024, 768), (800, 600))];
+const TV: ((u32, u32), (u32, u32)) = ((1280, 720), (864, 486));
+const LAYOUTS: [((u32, u32), (u32, u32)); 2] = [((1024, 768), (800, 600)), TV];
 
 pub fn panel_pixels(panel: (u32, u32)) -> (u32, u32) {
     let k = canvas_scale(panel);
     (panel.0 / k, panel.1 / k)
+}
+
+/// The pixels the compositor draws into. A 720p TV is drawn at 864x486 and
+/// stretched to the panel, so its games and screen effects do not cost more
+/// than the handheld can draw while keeping up with sound. The canvas keeps
+/// the panel's exact 16:9 shape: scaling both axes alike keeps the screen
+/// grid and dot effects even across the picture.
+pub fn drawing_pixels(panel: (u32, u32)) -> (u32, u32) {
+    let pixels = panel_pixels(panel);
+    if pixels == TV.0 {
+        TV.1
+    } else {
+        pixels
+    }
+}
+
+/// Where the 720p TV's 864x486 canvas is shown: at four thirds, with black
+/// margins around it. At the integer game sizes three canvas pixels make one
+/// game pixel, so this makes each of them four screen pixels. Scaling the
+/// canvas to the whole panel would make them 4.44, and patterned screen
+/// effects would beat unevenly across the picture.
+pub fn tv_rect(panel: (u32, u32)) -> Option<(i32, i32, i32, i32)> {
+    (panel == TV.0).then_some((64, 36, 1152, 648))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

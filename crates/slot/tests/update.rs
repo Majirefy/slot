@@ -155,7 +155,7 @@ fn release_zip(extra: &[(&str, &[u8])]) -> Vec<u8> {
         ("slot-v1.12.0/System/mgba_libretro.so", b"mgba"),
         ("slot-v1.12.0/System/gpsp_libretro.so", b"gpsp"),
         ("slot-v1.12.0/System/gambatte_libretro.so", b"gambatte"),
-        ("slot-v1.12.0/System/armgba_libretro.so", b"armgba"),
+        ("slot-v1.12.0/System/arq_gba_libretro.so", b"arqgba"),
     ];
     entries.extend_from_slice(extra);
     zip_of(&entries)
@@ -167,7 +167,7 @@ fn parse_release_reads_the_version_url_and_digest() {
     assert_eq!(r.version, "1.11.0");
     assert_eq!(
         r.url,
-        "https://github.com/bphenriques/slot/releases/download/v1.11.0/slot-v1.11.0-h700.zip"
+        "https://github.com/Majirefy/slot/releases/download/v1.11.0/slot-v1.11.0-h700.zip"
     );
     assert_eq!(r.size, 6919551);
     assert_eq!(&r.sha256[..2], &[0xe7, 0x8b]);
@@ -204,28 +204,35 @@ fn newer_compares_numerically() {
 
 #[test]
 fn newer_counts_fork_releases_of_the_same_upstream_version() {
-    assert!(newer("1.14.0-bphenriques.2", "1.14.0-bphenriques.1"));
-    assert!(newer("1.14.0-bphenriques.10", "1.14.0-bphenriques.9"));
-    assert!(newer("1.14.0-bphenriques.1", "1.13.0-bphenriques.3"));
-    assert!(newer("1.14.0-bphenriques.1", "1.14.0"));
-    assert!(!newer("1.14.0", "1.14.0-bphenriques.1"));
-    assert!(!newer("1.14.0-bphenriques.1", "1.14.0-bphenriques.1"));
+    assert!(newer("1.14.0-majirefy.2", "1.14.0-majirefy.1"));
+    assert!(newer("1.14.0-majirefy.10", "1.14.0-majirefy.9"));
+    assert!(newer("1.14.0-majirefy.1", "1.13.0-majirefy.3"));
+    assert!(newer("1.14.0-majirefy.1", "1.14.0"));
+    assert!(!newer("1.14.0", "1.14.0-majirefy.1"));
+    assert!(!newer("1.14.0-majirefy.1", "1.14.0-majirefy.1"));
     assert!(!newer("1.14.0-someone.2", "1.14.0"));
-    assert!(!newer("1.14.0-bphenriques.x", "1.14.0"));
+    assert!(!newer("1.14.0-majirefy.x", "1.14.0"));
+}
+
+#[test]
+fn a_majirefy_release_succeeds_a_legacy_bphenriques_release() {
+    assert!(newer("1.14.0-majirefy.1", "1.14.0-bphenriques.9"));
+    assert!(newer("1.14.0-bphenriques.10", "1.14.0-bphenriques.9"));
+    assert!(!newer("1.14.0-bphenriques.4", "1.14.0-majirefy.1"));
 }
 
 #[test]
 fn a_fork_release_is_found_in_this_forks_releases() {
     let json = release_json(
-        "v1.14.0-bphenriques.1",
-        "slot-v1.14.0-bphenriques.1-h700.zip",
+        "v1.14.0-majirefy.1",
+        "slot-v1.14.0-majirefy.1-h700.zip",
         &"ab".repeat(32),
     );
     let release = parse_release(&json, Device::H700).unwrap();
-    assert_eq!(release.version, "1.14.0-bphenriques.1");
+    assert_eq!(release.version, "1.14.0-majirefy.1");
     assert_eq!(
         release.url,
-        "https://github.com/bphenriques/slot/releases/download/v1.14.0-bphenriques.1/slot-v1.14.0-bphenriques.1-h700.zip"
+        "https://github.com/Majirefy/slot/releases/download/v1.14.0-majirefy.1/slot-v1.14.0-majirefy.1-h700.zip"
     );
 }
 
@@ -274,7 +281,7 @@ fn stage_unpacks_only_system_and_writes_the_manifest_last() {
     assert_eq!(
         listed,
         [
-            "armgba_libretro.so",
+            "arq_gba_libretro.so",
             "bezels/640x480.png",
             "gambatte_libretro.so",
             "gpsp_libretro.so",
@@ -322,7 +329,7 @@ fn ota_bundle_carries_gambatte() {
 }
 
 #[test]
-fn ota_bundle_carries_armgba() {
+fn ota_bundle_carries_arqgba() {
     let d = tempfile::tempdir().unwrap();
     let zip = zip_of(&[
         ("slot-v1.12.0/System/slot", b"bin"),
@@ -334,7 +341,7 @@ fn ota_bundle_carries_armgba() {
     assert_eq!(stage(d.path(), &zip), Err(UpdateFail::Bad));
     stage(d.path(), &release_zip(&[])).unwrap();
     let listed = std::fs::read_to_string(d.path().join("System.new/.manifest")).unwrap();
-    assert!(listed.lines().any(|l| l == "armgba_libretro.so"));
+    assert!(listed.lines().any(|l| l == "arq_gba_libretro.so"));
 }
 
 #[test]
@@ -762,7 +769,7 @@ fn parse_release_gives_the_ds_plus_its_own_zip() {
     assert_eq!(r.version, "1.11.0");
     assert_eq!(
         r.url,
-        "https://github.com/bphenriques/slot/releases/download/v1.11.0/slot-v1.11.0-rgdsplus.zip"
+        "https://github.com/Majirefy/slot/releases/download/v1.11.0/slot-v1.11.0-rgdsplus.zip"
     );
     assert_eq!(r.size, 8000000);
     assert_eq!(&r.sha256[..2], &[0xaa, 0x8b]);

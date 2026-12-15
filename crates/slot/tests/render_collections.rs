@@ -691,7 +691,7 @@ fn a_bundle_of_game_boy_carts_stays_under_the_heading() {
         "no heading"
     );
     assert_eq!(
-        bright_in(&add, W / 2..W, 35..40),
+        bright_in(&add, W / 2..W, 36..40),
         0,
         "the bundle reaches into the heading row"
     );

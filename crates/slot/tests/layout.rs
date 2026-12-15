@@ -401,3 +401,11 @@ fn an_unlisted_canvas_gets_the_placeholder_not_a_stretched_bezel() {
     assert!(playing((720, 480)).placeholder_bezel().is_none());
     assert!(playing((640, 480)).placeholder_bezel().is_none());
 }
+
+#[test]
+fn a_720p_tv_draws_its_864_by_486_canvas_without_the_green_placeholder() {
+    let a = playing((1280, 720));
+    assert_eq!(a.canvas(), Canvas { w: 864.0, h: 486.0 });
+    assert_eq!(a.overlay_frame(), (864, 486));
+    assert!(a.placeholder_bezel().is_none());
+}

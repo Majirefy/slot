@@ -1277,8 +1277,10 @@ pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
 fn cap_centre(label: &fontdue::Font, h: u32) -> f32 {
     match label.horizontal_line_metrics(MENU_PX) {
         Some(v) => {
+            let cap = label.metrics('H', MENU_PX);
             (h as f32 - v.new_line_size) / 2.0 + v.ascent
-                - label.metrics('H', MENU_PX).height as f32 / 2.0
+                - cap.height as f32 / 2.0
+                - cap.ymin as f32
         }
         None => h as f32 / 2.0,
     }
@@ -1292,8 +1294,9 @@ pub fn quick_pointer_face() -> UndoFace {
         Some(label) => cap_centre(label, MENU_H),
         None => MENU_H as f32 / 2.0,
     } + POINTER_BLEED as f32;
-    let tip = POINTER.len() / 2 * s + s / 2;
-    let top = (centre - tip as f32).round() as usize;
+    // The bitmap's height is odd, so its centre falls on a half pixel.
+    let tip = POINTER.len() as f32 * s as f32 / 2.0;
+    let top = (centre - tip).round() as usize;
     let mut rgba = vec![0u8; w * h * 4];
     for (y, row) in POINTER.iter().enumerate() {
         for (x, _) in row.chars().enumerate().filter(|(_, ch)| *ch != '.') {

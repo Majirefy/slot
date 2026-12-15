@@ -1384,7 +1384,7 @@ fn state_loads_resets_and_refreshes_each_cut_the_picture_and_frames_carry_their_
 }
 
 /// A core with a netpacket link of its own, which can wait inside a frame for its peer as
-/// armGBA's cable does: it sends "ask" and polls for the answer, for up to two seconds.
+/// arqGBA's cable does: it sends "ask" and polls for the answer, for up to two seconds.
 struct Waiter {
     inner: MockCore,
     net: slot_retro::Link,

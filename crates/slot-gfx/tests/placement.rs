@@ -160,3 +160,18 @@ fn an_unlisted_canvas_keeps_the_picture_shape_at_a_whole_scale() {
     let [_, _, w, h] = at(Sizing::Fit);
     assert!((w / h - 1.5).abs() < 0.01, "fit changed the shape: {w}x{h}");
 }
+
+#[test]
+fn the_720p_tv_lays_its_games_out_on_a_864_by_486_canvas() {
+    for picture in [GBA, GB] {
+        for sizing in ALL {
+            assert_eq!(
+                game_layout((1280, 720), picture, sizing),
+                game_layout((864, 486), picture, sizing),
+                "{picture:?} {sizing:?}"
+            );
+        }
+    }
+    let gb = game_layout((1280, 720), GB, Sizing::Integer);
+    assert_eq!(canvas_px((1280, 720), gb), [192.0, 27.0, 480.0, 432.0]);
+}

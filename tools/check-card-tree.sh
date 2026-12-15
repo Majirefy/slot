@@ -3,7 +3,7 @@
 set -eu
 out="${1:?usage: check-card-tree.sh <card tree>}"
 
-for binary in slot mgba_libretro.so gpsp_libretro.so gambatte_libretro.so fsck.exfat; do
+for binary in slot mgba_libretro.so gpsp_libretro.so gambatte_libretro.so arq_gba_libretro.so fsck.exfat; do
     file "$out/System/$binary" | grep -q aarch64
 done
 test -x "$out/System/slot"
@@ -28,7 +28,14 @@ test -f "$out/System/licenses/gambatte-${gambatte_src_sha}.meta"
 mgba_src_commit="$(sed -n 's/^commit=//p' vendor/mgba_libretro.so.meta)"
 test -n "$mgba_src_commit"
 test -f "$out/System/licenses/mgba-${mgba_src_commit}.meta"
-for core in gambatte gpsp mgba; do
+arqgba_src_sha="$(cat vendor/arqgba-src.sha)"
+test -f "$out/System/licenses/arqgba-${arqgba_src_sha}.tar.gz"
+test -f "$out/System/licenses/arqgba-${arqgba_src_sha}.meta"
+arqulators_src_sha="$(cat vendor/arqulators-src.sha)"
+test -f "$out/System/licenses/arqulators-${arqulators_src_sha}.tar.gz"
+test -f "$out/System/licenses/arqulators-${arqulators_src_sha}.meta"
+test "$(cat "$out/System/licenses/arqulators-src.sha")" = "$arqulators_src_sha"
+for core in gambatte gpsp mgba arqgba; do
     for patch in cores/$core/*.patch; do
         test -f "$out/System/licenses/$core-$(basename "$patch")"
     done

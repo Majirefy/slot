@@ -610,8 +610,8 @@ fn a_started_link_reaches_the_emulator_thread_with_its_transport() {
 }
 
 #[test]
-fn an_armgba_session_plugs_its_core_into_the_link_at_once() {
-    let (mut s, _d, mut now) = session_playing_on(Core::Armgba);
+fn an_arqgba_session_plugs_its_core_into_the_link_at_once() {
+    let (mut s, _d, mut now) = session_playing_on(Core::ArqGba);
     let port = common::free_port();
     let far = std::thread::spawn(move || TcpLink::host("127.0.0.1", port).expect("host"));
     std::thread::sleep(Duration::from_millis(150));
@@ -1740,7 +1740,7 @@ fn the_link_overlay_on_gambatte_says_to_switch_to_mgba() {
 }
 
 #[test]
-fn armgba_opens_its_own_cable_for_any_game_boy_advance_cart() {
+fn arqgba_opens_its_own_cable_for_any_game_boy_advance_cart() {
     for (stem, title, code) in [
         ("Kirby", "AGB KIRBY AM", "B8KE"),
         ("Apotris", "APOTRIS", "2ATE"),
@@ -1749,7 +1749,7 @@ fn armgba_opens_its_own_cable_for_any_game_boy_advance_cart() {
     ] {
         let d = common::tmp_root_with_carts(&[stem, "Zzz"]);
         common::write_retail_header(&d, stem, title, code);
-        let mut app = seated_on(&d, Core::Armgba);
+        let mut app = seated_on(&d, Core::ArqGba);
         app.apply(Action::GameMenu);
         assert_eq!(
             app.game_menu(),
@@ -1764,46 +1764,46 @@ fn armgba_opens_its_own_cable_for_any_game_boy_advance_cart() {
         assert_eq!(
             drawn_hardware(&app),
             LinkKind::Cable,
-            "{code} was offered an adapter armGBA's link does not carry"
+            "{code} was offered an adapter arqGBA's link does not carry"
         );
     }
 }
 
 #[test]
-fn armgba_sends_a_wireless_only_cart_to_gpsp_and_a_game_boy_cart_to_mgba() {
+fn arqgba_sends_a_wireless_only_cart_to_gpsp_and_a_game_boy_cart_to_mgba() {
     let d = common::tmp_root_with_carts(&["Mario Golf", "Zzz"]);
     common::write_retail_header(&d, "Mario Golf", "MARIO GOLF", "BMGE");
-    let mut app = seated_on(&d, Core::Armgba);
+    let mut app = seated_on(&d, Core::ArqGba);
     app.apply(Action::GameMenu);
     assert!(
         !app.game_menu_open(),
-        "armGBA offered a cable to a Wireless Adapter game"
+        "arqGBA offered a cable to a Wireless Adapter game"
     );
     assert_eq!(app.toast(), Some(Toast::NeedsGpsp));
     assert!(!app.link_active());
 
     let d = common::tmp_root_with_gb_carts(&["Pokemon Red", "Zzz"]);
-    let mut app = seated_on_platform(&d, Core::Armgba, Platform::Gb);
+    let mut app = seated_on_platform(&d, Core::ArqGba, Platform::Gb);
     app.apply(Action::GameMenu);
     assert!(
         !app.game_menu_open(),
-        "armGBA opened a Game Boy link it has not been proven on"
+        "arqGBA opened a Game Boy link it has not been proven on"
     );
     assert_eq!(app.toast(), Some(Toast::NeedsMgba));
     assert!(!app.link_active());
 }
 
 #[test]
-fn select_on_armgba_keeps_the_cable_even_for_a_cart_with_both_links() {
+fn select_on_arqgba_keeps_the_cable_even_for_a_cart_with_both_links() {
     let d = common::tmp_root_with_carts(&["Emerald", "Zzz"]);
     common::write_retail_header(&d, "Emerald", "POKEMON EMER", "BPEE");
-    let mut app = seated_on(&d, Core::Armgba);
+    let mut app = seated_on(&d, Core::ArqGba);
     app.apply(Action::GameMenu);
     select(&mut app);
     assert_eq!(
         drawn_hardware(&app),
         LinkKind::Cable,
-        "armGBA switched to the adapter"
+        "arqGBA switched to the adapter"
     );
     assert!(
         app.refusal_active(app.now()),
@@ -1813,21 +1813,21 @@ fn select_on_armgba_keeps_the_cable_even_for_a_cart_with_both_links() {
 }
 
 #[test]
-fn a_on_armgba_starts_the_link_without_loading_the_game_again() {
+fn a_on_arqgba_starts_the_link_without_loading_the_game_again() {
     let _link = common::link_port_lock();
-    let (mut app, _d) = playing_on(Core::Armgba);
+    let (mut app, _d) = playing_on(Core::ArqGba);
     app.apply(Action::GameMenu);
     app.apply(Action::GbaDown(Btn::Right));
     app.apply(Action::GbaDown(Btn::A));
     assert_eq!(
         app.take_link_reload(),
         None,
-        "armGBA asked for its game to load again"
+        "arqGBA asked for its game to load again"
     );
     assert_eq!(
         app.link_player(),
         None,
-        "armGBA was put on mGBA's two-console cable"
+        "arqGBA was put on mGBA's two-console cable"
     );
     assert!(
         matches!(

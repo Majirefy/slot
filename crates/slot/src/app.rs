@@ -3410,7 +3410,7 @@ impl App {
 
     pub fn overlay_frame(&self) -> (u32, u32) {
         match slot_gfx::fills(self.panel) {
-            true => slot_gfx::panel_pixels(self.panel),
+            true => slot_gfx::drawing_pixels(self.panel),
             false => (slot_gfx::OUT_W, slot_gfx::OUT_H),
         }
     }
@@ -4855,7 +4855,7 @@ impl App {
 
     fn retire_switched_resume(&mut self) {
         let plays_own_save = match self.link_core {
-            Some(Core::Gpsp | Core::Armgba) => true,
+            Some(Core::Gpsp | Core::ArqGba) => true,
             Some(Core::Mgba | Core::Gambatte) | None => false,
             #[cfg(feature = "nds")]
             Some(Core::Dsperate) => false,
@@ -9128,6 +9128,10 @@ impl App {
     }
 
     pub fn placeholder_bezel(&self) -> Option<[f32; 4]> {
+        // A TV has no bezel art to fit; let the uncovered picture stay black.
+        if slot_gfx::drawing_pixels(self.panel) != slot_gfx::panel_pixels(self.panel) {
+            return None;
+        }
         self.table_panel().then_some(PLACEHOLDER_BEZEL)
     }
 
@@ -11445,7 +11449,7 @@ impl App {
                 self.hud.toast(Toast::NeedsMgba, self.now());
                 return;
             }
-            Core::Armgba => {
+            Core::ArqGba => {
                 let refused = match self.platform {
                     Platform::Gba if self.wireless_only() => Some(Toast::NeedsGpsp),
                     Platform::Gba => None,
@@ -15570,7 +15574,7 @@ impl App {
         let loaded = self.link_loaded.unwrap_or("auto");
         let switching = self.link_core.is_some_and(|c| c != self.core);
         match self.link_core.unwrap_or(self.core) {
-            Core::Armgba if !switching => return self.begin_role(role, join, since),
+            Core::ArqGba if !switching => return self.begin_role(role, join, since),
             Core::Mgba => {
                 let player = role.client_id() as u8;
                 if self.link_player == Some(player) && !switching {
@@ -15597,7 +15601,7 @@ impl App {
                 });
                 return;
             }
-            Core::Armgba | Core::Gpsp | Core::Gambatte => {}
+            Core::ArqGba | Core::Gpsp | Core::Gambatte => {}
             #[cfg(feature = "nds")]
             Core::Dsperate => {}
         }

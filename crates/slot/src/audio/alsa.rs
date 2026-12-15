@@ -85,7 +85,8 @@ impl Alsa {
 
     fn open_pcm(&self, rate: u32, usb: Option<u32>) -> Result<*mut c_void, AudioError> {
         let mut last = AudioError::NoDevice;
-        for name in devices(usb, &DEVICES) {
+        let hdmi = crate::hdmi::output_is_hdmi() == Some(true);
+        for name in devices(usb, hdmi, &DEVICES) {
             let Ok(cname) = CString::new(name.as_str()) else {
                 continue;
             };

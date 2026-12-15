@@ -7,8 +7,9 @@
 # slot, with music
 
 [slot](https://github.com/slot-cfw/slot) is Brandon Kowalski's bespoke, Game Boy-centric
-frontend for the Anbernic RG SP. This is [pvaibhav's fork](https://github.com/pvaibhav/slot) of it,
-with a music and audiobook player built in: [mute](https://github.com/bphenriques/mute-player).
+frontend for the Anbernic RG SP. This is [Majirefy's fork](https://github.com/Majirefy/slot) of
+[pvaibhav's fork](https://github.com/pvaibhav/slot), with a music and audiobook player built in:
+[mute](https://github.com/Majirefy/mute-player).
 Everything else, what slot does, setting it up, supported devices and the guide at
 [slot-cfw.fyi](https://slot-cfw.fyi), is as upstream documents it: see
 [pvaibhav's README](https://github.com/pvaibhav/slot) and [Brandon's](https://github.com/slot-cfw/slot).
@@ -31,9 +32,13 @@ What I focused on:
   handheld player before.
 - **Performance.** It's a battery device: nothing runs while idle, and the screen is drawn only
   when something on it changes.
-- **A decoupled design.** The player is its own crates, [mute](https://github.com/bphenriques/mute-player),
+- **A decoupled design.** The player is its own crates, [mute](https://github.com/Majirefy/mute-player),
   with slot only hosting it, so it isn't tied to slot.
 - **Minimal and modern.** Familiar keys, one kind of row, quiet animations, light and dark.
+- **Pixel type.** Every label in slot and mute uses
+  [Zpix (最像素)](https://github.com/SolidZORO/zpix-pixel-font) by SolidZORO, one pixel typeface
+  for both Latin and CJK. [mute's fork](https://github.com/Majirefy/mute-player) carries the same
+  face, so the player looks of a piece with the host.
 
 ## Music and audiobooks
 
@@ -50,7 +55,7 @@ QUICK MENU › MUSIC plays what is on the card, offline.
   pauses, keeps playing, or keeps playing with the keys locked.
 - **On the card:** songs in `Music/`, books in `Audiobooks/` (or wherever `Config/music.txt`
   says), and the settings in `Config/music.txt`, with an example beside it. mute's
-  [card guide](https://github.com/bphenriques/mute-player/blob/main/music/README.md) has the rest.
+  [card guide](https://github.com/Majirefy/mute-player/blob/main/music/README.md) has the rest.
 - **Formats:** MP3, AAC and Apple Lossless, FLAC, Ogg Vorbis, Opus and WAV.
 
 <p align="center">
@@ -70,17 +75,40 @@ QUICK MENU › MUSIC plays what is on the card, offline.
 
 ## Getting it
 
-Download the zip from the [current release](https://github.com/bphenriques/slot/releases/tag/v1.16.0-bphenriques.3)
+Download the zip from [this fork's releases](https://github.com/Majirefy/slot/releases)
 and put it on the card as upstream's guide says for slot. Its
 [release notes](RELEASE_NOTES.md) describe the changes since the previous fork release.
 
-A release uses upstream's version with a `-bphenriques` suffix: `v1.16.0-bphenriques.1` is the
-first built on upstream 1.16.0, and `v1.16.0-bphenriques.2` would be the second.
+A release uses upstream's version with a `-majirefy` suffix: `v1.16.0-majirefy.1` was the
+first built on upstream 1.16.0, and this release is `v1.16.0-majirefy.7`.
+
+## Core updates
+
+After a successful release, and once a week, the `update cores` action resolves the newest
+upstream revision of every emulator core, builds the aarch64 cores and runs the available
+compatibility checks. It opens a draft pull request and marks it ready only when those checks
+pass. Cores that publish a stable GitHub release follow it; a core without releases follows its
+default branch. arqGBA's Arqulators submodule moves with the selected arqGBA revision.
+
+The action opens its pull request with the repository's token. In the repository's Settings ›
+Actions › General, workflow permissions must allow GitHub Actions to create and approve pull
+requests.
+
+## HDMI output
+
+On an H700 handheld, connecting an HDMI cable moves the picture and sound to the TV; disconnecting
+returns both to the handheld. This has been checked on an RG SP, including plugging and unplugging
+while slot is running. On a 720p TV, picture is drawn at 864x486, then shown at a four-thirds
+scale in a 1152x648 viewport centred in 1280x720, with black margins around it. That keeps the
+cost of its games and effects within what the handheld can draw while keeping up with sound, and
+gives every three picture pixels four TV pixels, so the grid and dot shaders stay even in the
+integer-scaled layouts the handheld uses by default.
 
 ## Credits
 
 slot is Brandon Kowalski's, with art by [Markus](https://github.com/MarkusMaribu); mGBA, gpSP,
-Gambatte and armGBA play the games; pvaibhav's fork adds its own features on top. As upstream
+Gambatte and arqGBA play the games; pvaibhav's fork adds its own features on top. As upstream
 says, its frontend was put together with Claude, and this fork's player was written with AI
-assistance too.
+assistance too. The interface uses [Zpix (最像素)](https://github.com/SolidZORO/zpix-pixel-font)
+by SolidZORO; its terms are beside the font and in `System/licenses/`.
 Licences, and every crate the player links, are in `System/licenses/` on the card.

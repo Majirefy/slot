@@ -23,6 +23,8 @@ pub fn run() {
     let _ = std::thread::Builder::new()
         .name("slot-fonts".into())
         .spawn(slot_ui::warm_fonts);
+    let hdmi = slot::hdmi::sync();
+    let mut hdmi_plugged = slot::hdmi::connected();
     let audio = std::thread::Builder::new()
         .name("slot-audio-open".into())
         .spawn(slot::audio::opened_sink);
@@ -125,6 +127,8 @@ pub fn run() {
     let mut said = Instant::now();
     let mut rest = None;
     let mut bottom_blank = false;
+    let mut hdmi_checked = Instant::now();
+    let hdmi_check_every = Duration::from_millis(500);
     loop {
         let deadline = pacer.deadline(frontend.frame_clock(), Instant::now());
         if let Some(most) = rest {
@@ -138,6 +142,17 @@ pub fn run() {
         frontend.advance(&mut input);
         cpu.set(frontend.cpu_governor());
         frontend.set_ds_touch(input.touch());
+        if hdmi.is_some() && hdmi_checked.elapsed() >= hdmi_check_every {
+            hdmi_checked = Instant::now();
+            let plugged = slot::hdmi::connected();
+            if slot::hdmi::cable_changed(hdmi_plugged, plugged) {
+                frontend.relaunch();
+                return;
+            }
+            if plugged.is_some() {
+                hdmi_plugged = plugged;
+            }
+        }
         if frontend.restarting() {
             cpu.restore();
             frontend.restart();

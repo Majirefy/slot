@@ -15,7 +15,7 @@ const REQUIRED: [&str; 6] = [
     "mgba_libretro.so",
     "gpsp_libretro.so",
     "gambatte_libretro.so",
-    "armgba_libretro.so",
+    "arq_gba_libretro.so",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,17 +147,25 @@ fn parts(v: &str) -> Option<Vec<u64>> {
     v.split('.').map(|p| p.parse().ok()).collect()
 }
 
-/// An upstream version and this fork's release of it: `1.14.0` is `([1, 14, 0], 0)` and
-/// `1.14.0-bphenriques.2` is `([1, 14, 0], 2)`. Anything else, such as `1.14.0-rc1`, is `None`.
-fn fork_version(v: &str) -> Option<(Vec<u64>, u64)> {
-    let (base, fork) = match v.split_once('-') {
-        None => (v, 0),
+/// An upstream version and this fork's release of it: `1.14.0` is `([1, 14, 0], 0, 0)`,
+/// the old `1.14.0-bphenriques.2` naming is `([1, 14, 0], 0, 2)`, and the current
+/// `1.14.0-majirefy.2` naming is `([1, 14, 0], 1, 2)`. Anything else, such as
+/// `1.14.0-rc1`, is `None`. The old naming stays readable so a new build on a legacy tag
+/// can still see the first release with the new name.
+fn fork_version(v: &str) -> Option<(Vec<u64>, u8, u64)> {
+    let (base, rank) = match v.split_once('-') {
+        None => (v, (0, 0)),
         Some((base, suffix)) => {
-            let n = suffix.strip_prefix(FORK)?.strip_prefix('.')?;
-            (base, n.parse().ok()?)
+            let (name, n) = suffix.split_once('.')?;
+            let rank = match name {
+                LEGACY_FORK => 0,
+                FORK => 1,
+                _ => return None,
+            };
+            (base, (rank, n.parse().ok()?))
         }
     };
-    Some((parts(base).filter(|p| p.len() == 3)?, fork))
+    Some((parts(base).filter(|p| p.len() == 3)?, rank.0, rank.1))
 }
 
 pub fn newer(release: &str, running: &str) -> bool {
@@ -319,9 +327,10 @@ impl<R: Read> Read for Stoppable<R> {
 pub const WIFI_CONF: &str = "Config/wifi.conf";
 // This fork's releases carry their own versions.json, so updates never cross over to
 // upstream's builds.
-pub const LATEST: &str = "https://github.com/bphenriques/slot/releases/latest/download/versions.json";
-const RELEASES: &str = "https://github.com/bphenriques/slot/releases/download";
-const FORK: &str = "bphenriques";
+pub const LATEST: &str = "https://github.com/Majirefy/slot/releases/latest/download/versions.json";
+const RELEASES: &str = "https://github.com/Majirefy/slot/releases/download";
+const FORK: &str = "majirefy";
+const LEGACY_FORK: &str = "bphenriques";
 const BASEOS_RELEASES: &str = "https://github.com/pvaibhav/BaseOS/releases/download";
 
 #[derive(Debug, Clone, Copy)]

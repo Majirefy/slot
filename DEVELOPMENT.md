@@ -11,7 +11,7 @@ files change only at a few one-line hooks, so `git merge upstream/...` stays che
 
 | Where | What |
 |---|---|
-| mute ([mute-player](https://github.com/bphenriques/mute-player)) | The player, as crates at the revision `crates/slot/Cargo.toml` pins: `mute-audio` (plays files), `mute` (behaviour, every screen as data, the card's files), `mute-ui` (the kit that draws), `mute-view` (a screen into the kit's faces, and the screenshot tour). Its layout, rules and tests are in its own `README.md` and `AGENTS.md`. |
+| mute ([mute-player](https://github.com/Majirefy/mute-player)) | The player, as crates at the revision `crates/slot/Cargo.toml` pins: `mute-audio` (plays files), `mute` (behaviour, every screen as data, the card's files), `mute-ui` (the kit that draws), `mute-view` (a screen into the kit's faces, and the screenshot tour). Its layout, rules and tests are in its own `README.md` and `AGENTS.md`. |
 | `crates/slot/src/music_faces.rs`, `crates/slot/src/app/music.rs` | slot as mute's host: the view's textures and draws into its compositor; input routing; the screen off, power, volume and the lid. |
 
 Upstream files touched: `task footprint` lists them, as changed from upstream's. Keep those
@@ -108,7 +108,7 @@ Over adb instead: `task deploy:device`. Logs: `Logs/slot.log` on the card (or
 
 - Commit only features the owner has tested end to end on the device; never per change.
 - Author email `4727729+bphenriques@users.noreply.github.com`; no other address ever.
-- Never push or tag without an explicit go. The version is `v1.16.0-bphenriques.3`, shown on About from the nearest tag.
+- Never push or tag without an explicit go. Fork release tags use `vX.Y.Z-majirefy.N`; the version is `v1.16.0-majirefy.7`, shown on About from the nearest tag.
 - `stash@{0}` is old music work from before the v1.7.0 merge; drop it once happy.
 
 ## Device quirks

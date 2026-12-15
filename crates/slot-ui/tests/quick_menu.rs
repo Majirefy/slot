@@ -34,8 +34,9 @@ fn the_type_sits_exactly_menu_pad_in_from_both_sides_of_its_face() {
             "ink starts at {first} of {}",
             f.w
         );
+        // Zpix leaves a little advance after the final glyph at MENU_PX.
         assert!(
-            (right - 4..=right).contains(&last),
+            (right - 6..=right).contains(&last),
             "ink ends at {last} of {}",
             f.w
         );

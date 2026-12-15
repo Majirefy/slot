@@ -64,10 +64,61 @@ pub fn ensure(root: &Path) {
     for sub in DIRS {
         let _ = std::fs::create_dir_all(root.join(sub));
     }
+    migrate_armgba_states(root);
     move_label_cache(root);
     crate::romm::install::sweep(root);
     if let Err(e) = slot_store::move_config(root) {
         eprintln!("slot: config: {e}");
+    }
+}
+
+/// The core's name changed from armGBA to arqGBA. Keep the states already filed under the old
+/// name visible; a folder that already exists under the new name is merged without overwriting.
+fn migrate_armgba_states(root: &Path) {
+    for platform in Platform::ALL {
+        let states = root.join("States").join(platform.dir_name());
+        let old = states.join("armgba");
+        let new = states.join("arqgba");
+        if !old.is_dir() {
+            continue;
+        }
+        if !new.exists() {
+            if let Err(e) = std::fs::rename(&old, &new) {
+                eprintln!("slot: states: could not move {}: {e}", old.display());
+            }
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&old) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let from = entry.path();
+            let to = new.join(entry.file_name());
+            if !to.exists() {
+                if let Err(e) = std::fs::rename(&from, &to) {
+                    eprintln!("slot: states: could not move {}: {e}", from.display());
+                }
+                continue;
+            }
+            if from.is_dir() && to.is_dir() {
+                let Ok(files) = std::fs::read_dir(&from) else {
+                    continue;
+                };
+                for file in files.flatten() {
+                    let to_file = to.join(file.file_name());
+                    if !to_file.exists() {
+                        if let Err(e) = std::fs::rename(file.path(), &to_file) {
+                            eprintln!(
+                                "slot: states: could not move {}: {e}",
+                                file.path().display()
+                            );
+                        }
+                    }
+                }
+                let _ = std::fs::remove_dir(&from);
+            }
+        }
+        let _ = std::fs::remove_dir(&old);
     }
 }
 
@@ -110,7 +161,7 @@ pub fn has_real_bios(root: &Path) -> bool {
     std::io::Read::read_exact(&mut f, &mut first).is_ok() && first[0] == BIOS_FIRST_BYTE
 }
 
-/// The names armGBA looks for a Game Boy, Pocket, Color or Advance boot ROM under.
+/// The names arqGBA looks for a Game Boy, Pocket, Color or Advance boot ROM under.
 const GB_BOOT_FILES: [&str; 8] = [
     "gb_bios.bin",
     "dmg_boot.bin",
@@ -130,11 +181,11 @@ pub fn has_gb_boot_rom(root: &Path) -> bool {
 const GB_BIOS: (&str, usize) = ("gb_bios.bin", 0x100);
 const GBC_BIOS: (&str, usize) = ("gbc_bios.bin", 0x900);
 
-/// armGBA's boot ROM names for a Game Boy game and a Game Boy Color game, in the order it tries
+/// arqGBA's boot ROM names for a Game Boy game and a Game Boy Color game, in the order it tries
 /// them, and how much of the file it reads.
-const ARMGBA_GB_BOOT: [&str; 2] = ["gb_bios.bin", "dmg_boot.bin"];
-const ARMGBA_GBC_BOOT: [&str; 2] = ["gbc_bios.bin", "cgb_boot.bin"];
-const ARMGBA_BOOT_READ: usize = 0x901;
+const ARQGBA_GB_BOOT: [&str; 2] = ["gb_bios.bin", "dmg_boot.bin"];
+const ARQGBA_GBC_BOOT: [&str; 2] = ["gbc_bios.bin", "cgb_boot.bin"];
+const ARQGBA_BOOT_READ: usize = 0x901;
 
 /// The logo every Nintendo boot ROM checks cartridges against, which SameBoy's do not hold.
 const NINTENDO_LOGO: [u8; 48] = [
@@ -148,11 +199,11 @@ pub fn bios_crc(root: &Path, platform: Platform, core: Core) -> u32 {
         (Platform::Gba, Core::Mgba | Core::Gpsp) if has_real_bios(root) => {
             (BIOS_FILE, BIOS_BYTES as usize)
         }
-        (Platform::Gba, Core::Armgba) => (BIOS_FILE, BIOS_BYTES as usize),
+        (Platform::Gba, Core::ArqGba) => (BIOS_FILE, BIOS_BYTES as usize),
         (Platform::Gb, Core::Mgba | Core::Gambatte) => GB_BIOS,
         (Platform::Gbc, Core::Mgba | Core::Gambatte) => GBC_BIOS,
-        (Platform::Gb, Core::Armgba) => return armgba_boot_crc(root, &ARMGBA_GB_BOOT),
-        (Platform::Gbc, Core::Armgba) => return armgba_boot_crc(root, &ARMGBA_GBC_BOOT),
+        (Platform::Gb, Core::ArqGba) => return arqgba_boot_crc(root, &ARQGBA_GB_BOOT),
+        (Platform::Gbc, Core::ArqGba) => return arqgba_boot_crc(root, &ARQGBA_GBC_BOOT),
         _ => return 0,
     };
     match std::fs::read(bios_dir(root).join(name)) {
@@ -161,15 +212,15 @@ pub fn bios_crc(root: &Path, platform: Platform, core: Core) -> u32 {
     }
 }
 
-/// The boot ROM armGBA starts a Game Boy game through: the first of `names` that is Nintendo's,
+/// The boot ROM arqGBA starts a Game Boy game through: the first of `names` that is Nintendo's,
 /// else the first there at all.
-fn armgba_boot_crc(root: &Path, names: &[&str]) -> u32 {
+fn arqgba_boot_crc(root: &Path, names: &[&str]) -> u32 {
     let found: Vec<Vec<u8>> = names
         .iter()
         .filter_map(|name| std::fs::read(bios_dir(root).join(name)).ok())
         .filter(|bytes| !bytes.is_empty())
         .map(|mut bytes| {
-            bytes.truncate(ARMGBA_BOOT_READ);
+            bytes.truncate(ARQGBA_BOOT_READ);
             bytes
         })
         .collect();
@@ -191,4 +242,43 @@ pub fn logs_dir(root: &Path) -> PathBuf {
 
 pub fn saves_dir(root: &Path) -> PathBuf {
     root.join("Saves")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn armgbas_saved_states_move_to_their_new_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let old = d.path().join("States/GBA/armgba/Emerald");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("resume.state"), b"resume").unwrap();
+
+        ensure(d.path());
+
+        let new = d.path().join("States/GBA/arqgba/Emerald");
+        assert_eq!(std::fs::read(new.join("resume.state")).unwrap(), b"resume");
+        assert!(!old.exists());
+    }
+
+    #[test]
+    fn an_existing_arqgba_state_is_not_overwritten_while_the_rest_move() {
+        let d = tempfile::tempdir().unwrap();
+        let old = d.path().join("States/GBA/armgba/Emerald");
+        let new = d.path().join("States/GBA/arqgba/Emerald");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(old.join("resume.state"), b"old").unwrap();
+        std::fs::write(old.join("2026-01-01_00-00-00.state"), b"ring").unwrap();
+        std::fs::write(new.join("resume.state"), b"new").unwrap();
+
+        ensure(d.path());
+
+        assert_eq!(std::fs::read(new.join("resume.state")).unwrap(), b"new");
+        assert_eq!(
+            std::fs::read(new.join("2026-01-01_00-00-00.state")).unwrap(),
+            b"ring"
+        );
+    }
 }
