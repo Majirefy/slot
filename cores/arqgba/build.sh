@@ -7,7 +7,7 @@ device_cflags="-mcpu=cortex-a53"
 cmake_version="3.28.6"
 
 usage() {
-	echo "usage: $0 stamp COMMIT ARQULATORS_COMMIT | build COMMIT ARQULATORS_COMMIT TARBALL ARQULATORS_TARBALL WORKDIR OUT" >&2
+	echo "usage: $0 stamp COMMIT SUBMODULE | build COMMIT SUBMODULE TARBALL WORKDIR OUT" >&2
 	exit 2
 }
 
@@ -18,9 +18,8 @@ sha256() {
 
 stamp() {
 	echo "commit=$1"
-	echo "arqulators=$2"
 	echo "source=https://github.com/Arqulation/arqGBA/archive/$1.tar.gz"
-	echo "submodule_source=https://github.com/Arqulation/Arqulators/archive/$2.tar.gz"
+	echo "submodule=https://github.com/Arqulation/Arqulators/archive/$2.tar.gz"
 	echo "recipe=cmake -DCMAKE_BUILD_TYPE=Release, target arq_gba_libretro"
 	echo "device_cflags=$device_cflags"
 	for p in "$here"/*.patch; do
@@ -29,26 +28,27 @@ stamp() {
 }
 
 build() {
-	commit="$1" arqulators="$2" tarball="$3" arqulators_tarball="$4" work="$5" out="$6"
+	commit="$1" submodule="$2" tarball="$3" work="$4" out="$5"
 	src="$work/arqGBA-$commit"
+	cmake_dir="$work/cmake-$cmake_version-linux-$(uname -m)"
 
-	rm -rf "$work"
+	rm -rf "$src" "$work/build"
 	mkdir -p "$work"
 	# The build image has no cmake, and the bullseye package no longer installs.
-	command -v cmake >/dev/null 2>&1 || {
-		curl -fsSL "https://github.com/Kitware/CMake/releases/download/v$cmake_version/cmake-$cmake_version-linux-$(uname -m).tar.gz" |
-			tar -xz -C "$work"
-		PATH="$work/cmake-$cmake_version-linux-$(uname -m)/bin:$PATH"
-	}
-	tar -xzf "$tarball" -C "$work"
-	if [ ! -f "$src/CMakeLists.txt" ]; then
-		echo "$tarball does not hold arqGBA-$commit/CMakeLists.txt" >&2
-		exit 1
+	if ! command -v cmake >/dev/null 2>&1; then
+		if [ ! -x "$cmake_dir/bin/cmake" ]; then
+			rm -rf "$cmake_dir" "$work/cmake.tmp"
+			mkdir -p "$work/cmake.tmp"
+			curl -fsSL "https://github.com/Kitware/CMake/releases/download/v$cmake_version/cmake-$cmake_version-linux-$(uname -m).tar.gz" |
+				tar -xz -C "$work/cmake.tmp"
+			mv "$work/cmake.tmp/cmake-$cmake_version-linux-$(uname -m)" "$cmake_dir"
+			rmdir "$work/cmake.tmp"
+		fi
+		PATH="$cmake_dir/bin:$PATH"
 	fi
-	mkdir -p "$src/arqulators"
-	tar -xzf "$arqulators_tarball" --strip-components=1 -C "$src/arqulators"
-	if [ ! -f "$src/arqulators/CMakeLists.txt" ]; then
-		echo "Arqulators-$arqulators does not hold CMakeLists.txt" >&2
+	tar -xzf "$tarball" -C "$work"
+	if [ ! -f "$src/CMakeLists.txt" ] || [ ! -f "$src/arqulators/CMakeLists.txt" ]; then
+		echo "$tarball does not hold arqGBA-$commit with its arqulators submodule" >&2
 		exit 1
 	fi
 
@@ -62,7 +62,7 @@ build() {
 
 	mkdir -p "$(dirname "$out")"
 	cp "$work/build/arq_gba_libretro.so" "$out"
-	stamp "$commit" "$arqulators" >"$out.meta"
+	stamp "$commit" "$submodule" >"$out.meta"
 }
 
 case "${1:-}" in
@@ -71,8 +71,8 @@ stamp)
 	stamp "$2" "$3"
 	;;
 build)
-	[ $# -eq 7 ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] && [ -n "$5" ] && [ -n "$6" ] && [ -n "$7" ] || usage
-	build "$2" "$3" "$4" "$5" "$6" "$7"
+	[ $# -eq 6 ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] && [ -n "$5" ] && [ -n "$6" ] || usage
+	build "$2" "$3" "$4" "$5" "$6"
 	;;
 *)
 	usage

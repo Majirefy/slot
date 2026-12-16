@@ -8,8 +8,8 @@ vars:
   GPSP_COMMIT: 6d362f608b1ea758062c8a0720f921946229ecf6
   CHEATS_DB_COMMIT: 25da22340889d04bd6e3a8c116d2750af4157d4f
   GAMBATTE_COMMIT: c29be25df4e65241cb91830f138e2ef93a4cbdbd
-  ARQGBA_COMMIT: 57068b11427f6853af44c013e96106e15f68880c
-  ARQULATORS_COMMIT: 6bc93099a3fc492550d172d2052a1b359f75ae1c
+  ARQGBA_COMMIT: 83fe07bcd8fed3c978d23203b5b4a927c7afb4d7
+  ARQULATORS_COMMIT: bba251512a00b651696b77c15f46d54abb38c24c
   DSPERATE_COMMIT: 6e87946d10732cd6d56b6399bdf4d53029086b42
   EXFATPROGS_VERSION: 1.4.3
   EXFATPROGS_SHA256: 4b5052cba6ff9f6dcb1c63eeeac328620472c5b0b3caf3d38e4ada50e75469d3
@@ -712,8 +712,6 @@ tasks:
       - test -f vendor/arq_gba_libretro.so
       - test -f vendor/arqgba-src.tar.gz
       - test "$(cat vendor/arqgba-src.sha 2>/dev/null)" = "{{.ARQGBA_COMMIT}}"
-      - test -f vendor/arqulators-src.tar.gz
-      - test "$(cat vendor/arqulators-src.sha 2>/dev/null)" = "{{.ARQULATORS_COMMIT}}"
       - >-
         test "$(cat vendor/arq_gba_libretro.so.meta 2>/dev/null)" =
         "$(sh cores/arqgba/build.sh stamp {{.ARQGBA_COMMIT}} {{.ARQULATORS_COMMIT}})"
@@ -725,33 +723,37 @@ tasks:
         set -euo pipefail
         mkdir -p vendor
         rm -f vendor/arq_gba_libretro.so vendor/arq_gba_libretro.so.meta \
-              vendor/arqgba-src.tar.gz vendor/arqgba-src.sha vendor/arqgba-src.meta \
-              vendor/arqulators-src.tar.gz vendor/arqulators-src.sha
-        curl -fsSL -o vendor/arqgba-src.tar.gz \
-          "https://github.com/Arqulation/arqGBA/archive/{{.ARQGBA_COMMIT}}.tar.gz"
-        curl -fsSL -o vendor/arqulators-src.tar.gz \
-          "https://github.com/Arqulation/Arqulators/archive/{{.ARQULATORS_COMMIT}}.tar.gz"
+              vendor/arqgba-src.tar.gz vendor/arqgba-src.sha vendor/arqgba-src.meta
+        stage="$(mktemp -d)"
+        trap 'rm -rf "$stage"' EXIT
+        curl -fsSL "https://github.com/Arqulation/arqGBA/archive/{{.ARQGBA_COMMIT}}.tar.gz" \
+          | tar -xz -C "$stage"
+        curl -fsSL "https://github.com/Arqulation/Arqulators/archive/{{.ARQULATORS_COMMIT}}.tar.gz" \
+          | tar -xz -C "$stage"
+        rmdir "$stage/arqGBA-{{.ARQGBA_COMMIT}}/arqulators"
+        mv "$stage/Arqulators-{{.ARQULATORS_COMMIT}}" "$stage/arqGBA-{{.ARQGBA_COMMIT}}/arqulators"
+        COPYFILE_DISABLE=1 tar --no-xattrs -czf vendor/arqgba-src.tar.gz -C "$stage" "arqGBA-{{.ARQGBA_COMMIT}}"
         tar -tzf vendor/arqgba-src.tar.gz | grep "^arqGBA-{{.ARQGBA_COMMIT}}/CMakeLists.txt$" > /dev/null
-        tar -tzf vendor/arqulators-src.tar.gz | grep "^Arqulators-{{.ARQULATORS_COMMIT}}/CMakeLists.txt$" > /dev/null
+        tar -tzf vendor/arqgba-src.tar.gz | grep "^arqGBA-{{.ARQGBA_COMMIT}}/arqulators/CMakeLists.txt$" > /dev/null
+        if tar -tzf vendor/arqgba-src.tar.gz | grep -q "/\._"; then
+          echo "unexpected AppleDouble file in vendor/arqgba-src.tar.gz" >&2
+          exit 1
+        fi
       - task: device:sh
         vars:
           CMD: >-
             sh cores/arqgba/build.sh build {{.ARQGBA_COMMIT}} {{.ARQULATORS_COMMIT}}
-            vendor/arqgba-src.tar.gz vendor/arqulators-src.tar.gz
-            target-device/arqgba vendor/arq_gba_libretro.so
+            vendor/arqgba-src.tar.gz target-device/arqgba vendor/arq_gba_libretro.so
       - file vendor/arq_gba_libretro.so | grep -q aarch64
       - echo "{{.ARQGBA_COMMIT}}" > vendor/arqgba-src.sha
-      - echo "{{.ARQULATORS_COMMIT}}" > vendor/arqulators-src.sha
       - cp vendor/arq_gba_libretro.so.meta vendor/arqgba-src.meta
-      - 'echo "built vendor/arq_gba_libretro.so from vendor/arqgba-src.tar.gz @ {{.ARQGBA_COMMIT}}"'
+      - 'echo "built vendor/arq_gba_libretro.so from vendor/arqgba-src.tar.gz @ {{.ARQGBA_COMMIT}} (arqulators {{.ARQULATORS_COMMIT}})"'
 
   core:arqgba:update:
     desc: Refetch arqGBA's source archive and rebuild the core from it, even if the set is current
     cmds:
       - >-
         rm -f vendor/arq_gba_libretro.so vendor/arq_gba_libretro.so.meta vendor/arqgba-src.tar.gz
-        vendor/arqgba-src.sha vendor/arqgba-src.meta vendor/arqulators-src.tar.gz
-        vendor/arqulators-src.sha
       - task: core:arqgba
 
   core:gpsp:test:
@@ -916,10 +918,6 @@ tasks:
         for p in cores/arqgba/*.patch; do
           cp "$p" "{{.OUT}}/System/licenses/arqgba-$(basename "$p")"
         done
-        sub_sha="$(cat vendor/arqulators-src.sha)"
-        cp vendor/arqulators-src.tar.gz "{{.OUT}}/System/licenses/arqulators-${sub_sha}.tar.gz"
-        cp vendor/arqgba-src.meta "{{.OUT}}/System/licenses/arqulators-${sub_sha}.meta"
-        cp vendor/arqulators-src.sha "{{.OUT}}/System/licenses/arqulators-src.sha"
       - |
         set -euo pipefail
         commit="$(grep '^commit=' vendor/mgba_libretro.so.meta | cut -d= -f2)"
@@ -980,10 +978,6 @@ tasks:
         for p in cores/arqgba/*.patch; do
           cp "$p" "{{.OUT}}/System/licenses/arqgba-$(basename "$p")"
         done
-        sub_sha="$(cat vendor/arqulators-src.sha)"
-        cp vendor/arqulators-src.tar.gz "{{.OUT}}/System/licenses/arqulators-${sub_sha}.tar.gz"
-        cp vendor/arqgba-src.meta "{{.OUT}}/System/licenses/arqulators-${sub_sha}.meta"
-        cp vendor/arqulators-src.sha "{{.OUT}}/System/licenses/arqulators-src.sha"
       - |
         set -euo pipefail
         commit="$(grep '^commit=' vendor/mgba_libretro.so.meta | cut -d= -f2)"
@@ -1066,10 +1060,6 @@ tasks:
         for p in cores/arqgba/*.patch; do
           {{.ADB}} push "$p" "{{.SD}}/System/licenses/arqgba-$(basename "$p")"
         done
-        sub_sha="$(cat vendor/arqulators-src.sha)"
-        {{.ADB}} push vendor/arqulators-src.tar.gz "{{.SD}}/System/licenses/arqulators-${sub_sha}.tar.gz"
-        {{.ADB}} push vendor/arqgba-src.meta "{{.SD}}/System/licenses/arqulators-${sub_sha}.meta"
-        {{.ADB}} push vendor/arqulators-src.sha "{{.SD}}/System/licenses/arqulators-src.sha"
       - |
         set -euo pipefail
         commit="$(grep '^commit=' vendor/mgba_libretro.so.meta | cut -d= -f2)"

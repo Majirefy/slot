@@ -40,13 +40,16 @@ in and the checks not to drop.
 - Keep an old card working: accept `selected_core=armgba`, migrate `States/**/armgba/` to
   `arqgba` without overwriting files, and resolve the old state-server name through
   `Core::parse`.
-- arqGBA needs the Arqulators submodule. Its source comes as `arqulators-src.tar.gz`, with
-  `ARQULATORS_COMMIT` in `taskfile.yml`; it is not inside a plain GitHub tarball.
+- arqGBA needs the Arqulators submodule, but it is not inside a plain GitHub tarball. The task
+  plugs it into one `vendor/arqgba-src.tar.gz`; don't bring back the old separate
+  `arqulators-src` archive. `ARQGBA_COMMIT` and `ARQULATORS_COMMIT` are the pins in
+  `taskfile.yml`.
 - Do not update a pin past a failing local patch or test. mGBA's FIFO DMA patch was retired;
   gpSP's `aw-session-reset.patch` was rewritten for upstream. The updater must fail visibly.
 - Cores with GitHub stable releases follow them; libretro/mgba, gpsp and gambatte have no such
   release and follow their default branches. Do not mistake libretro/mgba's 0.1.x tags for
-  mGBA releases.
+  mGBA releases. Keep a current arqGBA pin that descends from the latest stable; only a
+  genuinely newer stable release may replace it.
 - `.github/workflows/update-cores.yml` starts after a release with `workflow_run`; it opens a
   draft PR and marks it ready only after the aarch64 cores and compatible checks pass. Keep
   `safe.directory`, pipefail-safe `tar` checks, C++17 for DSperate, the Bookworm image, and

@@ -54,6 +54,25 @@ gpsp=$(repo_pin libretro/gpsp)
 gambatte=$(repo_pin libretro/gambatte-libretro)
 dsperate=$(repo_pin beebono/DSperate)
 arqgba=$(repo_pin Arqulation/arqGBA)
+
+# Upstream can pin a post-release arqGBA commit while its latest stable release
+# is older. Do not make the updater walk back over that pin.
+current_arqgba=$(sed -n 's/^  ARQGBA_COMMIT: //p' "$taskfile")
+if valid_sha "$current_arqgba" && [ "$current_arqgba" != "$arqgba" ]; then
+	state=$(gh api "repos/Arqulation/arqGBA/compare/$arqgba...$current_arqgba" --jq .status)
+	case "$state" in
+	ahead | identical)
+		echo "  Arqulation/arqGBA: keeping the newer pinned commit $current_arqgba" >&2
+		arqgba="$current_arqgba"
+		;;
+	behind) ;;
+	*)
+		echo "Arqulation/arqGBA: the stable release and the current pin diverged" >&2
+		exit 1
+		;;
+	esac
+fi
+
 arqulators=$(gh api "repos/Arqulation/arqGBA/contents/arqulators?ref=$arqgba" --jq .sha)
 echo "  Arqulation/Arqulators: arqGBA submodule -> $arqulators" >&2
 

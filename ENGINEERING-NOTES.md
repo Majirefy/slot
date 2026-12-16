@@ -1,7 +1,7 @@
 # Engineering notes
 
 These are the working notes from bringing this fork through Zpix, arqGBA, HDMI and the
-automatic core updates, up to `v1.16.0-majirefy.8`. They are not a changelog: the
+automatic core updates, up to `v1.16.0-majirefy.9`. They are not a changelog: the
 [release notes](RELEASE_NOTES.md) say what changed, and [DEVELOPMENT.md](DEVELOPMENT.md) says how
 to build and test. This file says which decisions and device checks the next change must not
 undo, and why some of the code looks stranger than it ought to.
@@ -61,10 +61,12 @@ undo, and why some of the code looks stranger than it ought to.
   accepts the old name for the core choice; `crates/slot/src/root.rs` moves old state folders
   to `arqgba`, merging without overwriting a file that already exists; the state server uses
   `Core::parse`. The tests named after armGBA cover those old-card cases.
-- arqGBA needs its Arqulators submodule. A plain GitHub source tarball does not contain it, so
-  the task extracts and hashes `arqulators-src.tar.gz` as well and passes it to
-  `cores/arqgba/build.sh`. The pin lives in `ARQULATORS_COMMIT` in `taskfile.yml`; a source
-  update without the matching submodule fails CMake configure.
+- arqGBA needs its Arqulators submodule, but a plain GitHub source tarball does not contain it.
+  The task downloads both archives, moves the matching Arqulators tree into
+  `arqGBA-<pin>/arqulators`, and records the pair in the single `vendor/arqgba-src.tar.gz` (with
+  hash and `.meta`) that `cores/arqgba/build.sh` and the card use. `ARQGBA_COMMIT` and
+  `ARQULATORS_COMMIT` in `taskfile.yml` are the pins; CMake fails if the submodule is missing.
+  Keep the source check and the card check on this one tarball.
 - Upstream changes can make a local patch unnecessary or impossible. During the first refresh,
   mGBA no longer needed the FIFO DMA source-offset patch, while gpSP's `aw-session-reset.patch`
   had to be rewritten and now has its own focused test. Keep an eye on `git apply --check` and
@@ -74,7 +76,11 @@ undo, and why some of the code looks stranger than it ought to.
 - The latest "stable" rule is intentionally simple. A core with a GitHub stable release uses
   it. libretro/mgba, libretro/gpsp and gambatte-libretro publish no GitHub releases, so the
   updater follows their default branch. libretro/mgba's 0.1.x tags are not mGBA's 0.10.x
-  upstream releases and must not be mistaken for stable tags.
+  upstream releases and must not be mistaken for stable tags. Upstream can pin an arqGBA
+  commit newer than the latest stable release (`v1.16.0-majirefy.9` carries 83fe after release
+  v2.4 at 57068); the updater keeps the current pin when it descends from the stable commit
+  instead of walking back. A newer stable release still wins, and diverged history stops the
+  updater rather than choosing silently.
 - `.github/scripts/update-core-pins.sh` only edits pins; the [workflow](.github/workflows/update-cores.yml)
   does the work. After a release it is started with `workflow_run`, not with the `release`
   event: events from a push made with the repository token do not start another workflow.
